@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Frein manuel pour les appels d'outils",
+    "description": "Ajoute un bouton Terminer à chaque carte d'appel d'outil en cours, y compris les sous-appels imbriqués et les vues d'outils personnalisées. Un clic annule uniquement cet appel, arrête le processus qu'il a lancé lorsque l'outil prend en charge l'annulation, et informe l'agent que l'appel a été terminé manuellement par l'utilisateur. Les appels déjà terminés n'affichent aucun bouton. L'annulation dépend du respect du signal d'abandon par l'outil ; un outil en cours de processus qui l'ignore peut donc mettre plus de temps à s'arrêter."
+  }
+}

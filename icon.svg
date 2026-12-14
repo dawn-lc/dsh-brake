@@ -1,0 +1,10 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Manual brake for tool calls">
+  <defs>
+    <linearGradient id="manual-brake-stop-fill" x1="9" y1="5" x2="28" y2="32" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F08B75"/>
+      <stop offset="1" stop-color="#C65450"/>
+    </linearGradient>
+  </defs>
+  <path d="M13.4 4.9h9.2c.95 0 1.86.38 2.54 1.05l4.91 4.91A3.6 3.6 0 0 1 31.1 13.4v9.2a3.6 3.6 0 0 1-1.05 2.54l-4.91 4.91a3.6 3.6 0 0 1-2.54 1.05h-9.2a3.6 3.6 0 0 1-2.54-1.05l-4.91-4.91A3.6 3.6 0 0 1 4.9 22.6v-9.2c0-.95.38-1.86 1.05-2.54l4.91-4.91A3.6 3.6 0 0 1 13.4 4.9Z" fill="url(#manual-brake-stop-fill)"/>
+  <rect x="12.7" y="12.7" width="10.6" height="10.6" rx="2.5" fill="#FFF8F5"/>
+</svg>

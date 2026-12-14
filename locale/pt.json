@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Freio manual para chamadas de ferramentas",
+    "description": "Adiciona um botão Encerrar a cada cartão de chamada de ferramenta em execução, incluindo subchamadas aninhadas e visualizações personalizadas. Ao clicar, apenas essa chamada é cancelada, o processo que ela iniciou é encerrado quando a ferramenta oferece suporte a cancelamento, e o agente é avisado de que a chamada foi encerrada manualmente pelo usuário. Chamadas já concluídas não exibem botão. O cancelamento depende de a ferramenta respeitar o sinal de aborto; uma ferramenta no mesmo processo que não o faça pode demorar mais para parar."
+  }
+}

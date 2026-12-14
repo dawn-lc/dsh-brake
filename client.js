@@ -1,0 +1,728 @@
+/**
+ * Client half of Manual brake: a session-scoped dock above the composer that
+ * lists every running tool call for the current Session and gives each call its
+ * own End button.
+ *
+ * DSH 0.3.0-rc.2 has no per-tool-call action slot. Rather than reading or
+ * positioning against another plugin's DOM, this Client uses only the supported
+ * `conversation.input.dock` list slot and its own React tree. Host status is
+ * polled over the authenticated Connection Fetch bridge; no DOM is queried,
+ * measured or mutated.
+ */
+
+window.__ModuleLoader__.load({
+  id: 'dsh-manual-brake',
+  factory(require) {
+    const React = require('react')
+    const h = React.createElement
+    const { useEffect, useRef, useState } = React
+
+    const NS = 'manualBrake'
+    const BASE = '/api/local/dsh-manual-brake'
+    const STATUS_URL = BASE + '/status'
+    const STOP_URL = BASE + '/stop'
+    const DETAIL_URL = BASE + '/detail'
+    const POLL_MS = 250
+    const DETAIL_REFRESH_MS = 700
+    const FEEDBACK_MS = 4200
+    const REQUEST_TIMEOUT_MS = 10000
+
+    /* ------------------------------------------------------------- strings */
+
+    const STRINGS = {
+      en: {
+        'dock.label': 'Running tool calls',
+        'dock.title': 'Running tool calls',
+        'dock.count': '{count} running',
+        'dock.nested': 'Nested',
+        'action.end': 'End',
+        'action.stopping': 'Stopping…',
+        'action.tooltip': 'End this tool call immediately and notify the agent',
+        'action.aria': 'End tool call',
+        'action.ariaNested': 'End nested tool call',
+        'detail.show': 'View code',
+        'detail.hide': 'Hide code',
+        'detail.title': 'Call code / input',
+        'detail.loading': 'Loading call input…',
+        'detail.failed': 'Could not load this call input (it may have finished).',
+        'detail.truncated': '… (truncated)',
+        'output.title': 'Live output',
+        'output.empty': 'No output yet.',
+        'output.unavailable': 'Live output is not available for this tool while it runs; it will appear in the tool result when the call finishes.',
+        'toast.notRunning': 'This tool call is no longer running.',
+        'toast.failed': 'Could not end this tool call. Please try again.',
+      },
+      zh: {
+        'dock.label': '运行中的工具调用',
+        'dock.title': '运行中的工具调用',
+        'dock.count': '{count} 个运行中',
+        'dock.nested': '子调用',
+        'action.end': '结束',
+        'action.stopping': '正在结束…',
+        'action.tooltip': '立即结束此工具调用并通知智能体',
+        'action.aria': '结束工具调用',
+        'action.ariaNested': '结束子工具调用',
+        'detail.show': '查看代码',
+        'detail.hide': '收起代码',
+        'detail.title': '调用代码 / 入参',
+        'detail.loading': '正在读取调用内容…',
+        'detail.failed': '无法读取调用内容（可能已经结束）。',
+        'detail.truncated': '…（已截断）',
+        'output.title': '运行输出',
+        'output.empty': '暂无输出。',
+        'output.unavailable': '该工具在运行中不提供实时输出；调用结束后会在工具结果中显示输出。',
+        'toast.notRunning': '这个工具调用已不在运行。',
+        'toast.failed': '无法结束此工具调用，请重试。',
+      },
+      ja: {
+        'dock.label': '実行中のツール呼び出し',
+        'dock.title': '実行中のツール呼び出し',
+        'dock.count': '{count} 件実行中',
+        'dock.nested': 'ネスト',
+        'action.end': '終了',
+        'action.stopping': '停止中…',
+        'action.tooltip': 'このツール呼び出しを直ちに終了し、エージェントに通知します',
+        'action.aria': 'ツール呼び出しを終了',
+        'action.ariaNested': 'サブツール呼び出しを終了',
+        'detail.show': 'コードを表示',
+        'detail.hide': 'コードを隠す',
+        'detail.title': '呼び出しコード / 入力',
+        'detail.loading': '呼び出し内容を読み込み中…',
+        'detail.failed': '呼び出し内容を読み込めませんでした（終了した可能性があります）。',
+        'detail.truncated': '…（省略）',
+        'output.title': '実行出力',
+        'output.empty': '出力はまだありません。',
+        'output.unavailable': 'このツールは実行中にリアルタイム出力を提供しません。呼び出し終了後、ツール結果に出力が表示されます。',
+        'toast.notRunning': 'このツール呼び出しは現在実行されていません。',
+        'toast.failed': 'ツール呼び出しを終了できませんでした。もう一度お試しください。',
+      },
+      es: {
+        'dock.label': 'Llamadas a herramientas en ejecución',
+        'dock.title': 'Llamadas a herramientas en ejecución',
+        'dock.count': '{count} en ejecución',
+        'dock.nested': 'Anidada',
+        'action.end': 'Finalizar',
+        'action.stopping': 'Deteniendo…',
+        'action.tooltip': 'Finaliza esta llamada a herramienta de inmediato y avisa al agente',
+        'action.aria': 'Finalizar llamada a herramienta',
+        'action.ariaNested': 'Finalizar subllamada a herramienta',
+        'detail.show': 'Ver código',
+        'detail.hide': 'Ocultar código',
+        'detail.title': 'Código / entrada de la llamada',
+        'detail.loading': 'Cargando entrada de la llamada…',
+        'detail.failed': 'No se pudo cargar la entrada de esta llamada (puede haber terminado).',
+        'detail.truncated': '… (truncado)',
+        'output.title': 'Salida en vivo',
+        'output.empty': 'Aún no hay salida.',
+        'output.unavailable': 'Esta herramienta no ofrece salida en vivo mientras se ejecuta; aparecerá en el resultado de la herramienta al finalizar.',
+        'toast.notRunning': 'Esta llamada a herramienta ya no está en ejecución.',
+        'toast.failed': 'No se pudo finalizar esta llamada a herramienta. Inténtalo de nuevo.',
+      },
+      fr: {
+        'dock.label': "Appels d'outils en cours",
+        'dock.title': "Appels d'outils en cours",
+        'dock.count': '{count} en cours',
+        'dock.nested': 'Imbriqué',
+        'action.end': 'Terminer',
+        'action.stopping': 'Arrêt…',
+        'action.tooltip': "Terminer immédiatement cet appel d'outil et prévenir l'agent",
+        'action.aria': "Terminer l'appel d'outil",
+        'action.ariaNested': "Terminer le sous-appel d'outil",
+        'detail.show': 'Voir le code',
+        'detail.hide': 'Masquer le code',
+        'detail.title': "Code / entrée de l'appel",
+        'detail.loading': "Chargement de l'entrée de l'appel…",
+        'detail.failed': "Impossible de charger l'entrée de cet appel (il a peut-être terminé).",
+        'detail.truncated': '… (tronqué)',
+        'output.title': 'Sortie en direct',
+        'output.empty': 'Aucune sortie pour le moment.',
+        'output.unavailable': "Cet outil ne fournit pas de sortie en direct pendant son exécution ; elle apparaîtra dans le résultat de l'outil à la fin.",
+        'toast.notRunning': "Cet appel d'outil n'est plus en cours d'exécution.",
+        'toast.failed': "Impossible de terminer cet appel d'outil. Veuillez réessayer.",
+      },
+      de: {
+        'dock.label': 'Laufende Tool-Aufrufe',
+        'dock.title': 'Laufende Tool-Aufrufe',
+        'dock.count': '{count} laufen',
+        'dock.nested': 'Verschachtelt',
+        'action.end': 'Beenden',
+        'action.stopping': 'Wird beendet…',
+        'action.tooltip': 'Diesen Tool-Aufruf sofort beenden und den Agenten benachrichtigen',
+        'action.aria': 'Tool-Aufruf beenden',
+        'action.ariaNested': 'Untergeordneten Tool-Aufruf beenden',
+        'detail.show': 'Code anzeigen',
+        'detail.hide': 'Code ausblenden',
+        'detail.title': 'Aufrufcode / Eingabe',
+        'detail.loading': 'Aufrufeingabe wird geladen…',
+        'detail.failed': 'Die Aufrufeingabe konnte nicht geladen werden (der Aufruf ist möglicherweise beendet).',
+        'detail.truncated': '… (gekürzt)',
+        'output.title': 'Live-Ausgabe',
+        'output.empty': 'Noch keine Ausgabe.',
+        'output.unavailable': 'Dieses Tool bietet während der Ausführung keine Live-Ausgabe; sie erscheint nach Abschluss im Tool-Ergebnis.',
+        'toast.notRunning': 'Dieser Tool-Aufruf wird nicht mehr ausgeführt.',
+        'toast.failed': 'Der Tool-Aufruf konnte nicht beendet werden. Bitte erneut versuchen.',
+      },
+      ru: {
+        'dock.label': 'Выполняющиеся вызовы инструментов',
+        'dock.title': 'Выполняющиеся вызовы инструментов',
+        'dock.count': '{count} выполняется',
+        'dock.nested': 'Вложенный',
+        'action.end': 'Завершить',
+        'action.stopping': 'Остановка…',
+        'action.tooltip': 'Немедленно завершить этот вызов инструмента и уведомить агента',
+        'action.aria': 'Завершить вызов инструмента',
+        'action.ariaNested': 'Завершить вложенный вызов инструмента',
+        'detail.show': 'Показать код',
+        'detail.hide': 'Скрыть код',
+        'detail.title': 'Код / входные данные вызова',
+        'detail.loading': 'Загрузка входных данных вызова…',
+        'detail.failed': 'Не удалось загрузить входные данные вызова (возможно, он уже завершён).',
+        'detail.truncated': '… (обрезано)',
+        'output.title': 'Вывод в реальном времени',
+        'output.empty': 'Вывода пока нет.',
+        'output.unavailable': 'Этот инструмент не предоставляет вывод в реальном времени во время выполнения; он появится в результате инструмента после завершения.',
+        'toast.notRunning': 'Этот вызов инструмента больше не выполняется.',
+        'toast.failed': 'Не удалось завершить этот вызов инструмента. Повторите попытку.',
+      },
+      pt: {
+        'dock.label': 'Chamadas de ferramentas em execução',
+        'dock.title': 'Chamadas de ferramentas em execução',
+        'dock.count': '{count} em execução',
+        'dock.nested': 'Aninhada',
+        'action.end': 'Encerrar',
+        'action.stopping': 'Interrompendo…',
+        'action.tooltip': 'Encerrar esta chamada de ferramenta imediatamente e avisar o agente',
+        'action.aria': 'Encerrar chamada de ferramenta',
+        'action.ariaNested': 'Encerrar subchamada de ferramenta',
+        'detail.show': 'Ver código',
+        'detail.hide': 'Ocultar código',
+        'detail.title': 'Código / entrada da chamada',
+        'detail.loading': 'Carregando entrada da chamada…',
+        'detail.failed': 'Não foi possível carregar a entrada desta chamada (ela pode ter terminado).',
+        'detail.truncated': '… (truncado)',
+        'output.title': 'Saída ao vivo',
+        'output.empty': 'Ainda sem saída.',
+        'output.unavailable': 'Esta ferramenta não oferece saída ao vivo durante a execução; ela aparecerá no resultado da ferramenta ao finalizar.',
+        'toast.notRunning': 'Esta chamada de ferramenta não está mais em execução.',
+        'toast.failed': 'Não foi possível encerrar esta chamada de ferramenta. Tente novamente.',
+      },
+    }
+
+    /* ------------------------------------------------------------- styling */
+
+    // A dock card in the composer stack: same width/elevation geometry as the
+    // stock Todo and Queue dock entries, with one compact row per running call.
+    const CSS = [
+      '.dsh-mb-dock{box-sizing:border-box;flex:none;width:calc(100% - var(--dsh-composer-side-clearance) - var(--dsh-composer-side-clearance) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset));max-width:calc(var(--dsh-composer-card-max-width) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset));margin:0 auto;padding:8px 12px;border:0;border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-specific-menu,var(--dsw-alias-bg-layer-1));box-shadow:var(--dsw-elevation-panel);color:var(--dsw-alias-label-primary);font-size:13px;line-height:20px}',
+      '.dsh-mb-head{display:flex;align-items:center;gap:8px;min-width:0}',
+      '.dsh-mb-head-icon{display:inline-flex;flex:none;align-items:center;justify-content:center;width:16px;height:16px;color:var(--dsw-alias-state-error-primary)}',
+      '.dsh-mb-title{flex:none;font-weight:500;line-height:22px;color:var(--dsw-alias-label-primary)}',
+      '.dsh-mb-count{flex:none;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}',
+      '.dsh-mb-items{display:flex;flex-direction:column;align-items:stretch;gap:6px;margin-top:6px;min-width:0}',
+      '.dsh-mb-entry{display:flex;flex-direction:column;min-width:0}',
+      '.dsh-mb-item{box-sizing:border-box;display:flex;align-items:center;gap:8px;width:100%;min-width:0;padding:3px 4px 3px 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-1);font-size:12px;line-height:18px}',
+      '.dsh-mb-tool{flex:none;font-weight:600;white-space:nowrap;color:var(--dsw-alias-label-primary)}',
+      '.dsh-mb-summary{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary)}',
+      '.dsh-mb-tag{flex:none;padding:0 5px;border-radius:5px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);font-size:11px;line-height:17px;white-space:nowrap}',
+      '.dsh-mb-id{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-family:ui-monospace,monospace;font-size:11px;line-height:17px}',
+      '.dsh-mb-stop{box-sizing:border-box;display:inline-flex;align-items:center;gap:4px;flex:none;height:24px;margin:0;padding:0 8px 0 6px;border:1px solid var(--dsw-alias-state-error-primary);border-radius:6px;background:transparent;color:var(--dsw-alias-state-error-primary);font:inherit;font-size:12px;font-weight:500;line-height:16px;white-space:nowrap;cursor:pointer;transition:background-color .12s,opacity .12s}',
+      '.dsh-mb-stop:hover:not(:disabled){background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 12%,transparent)}',
+      '.dsh-mb-stop:active:not(:disabled){background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 20%,transparent)}',
+      '.dsh-mb-stop:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}',
+      '.dsh-mb-stop:disabled{cursor:default;opacity:.68;color:var(--dsw-alias-label-secondary);border-color:var(--dsw-alias-border-l2)}',
+      '.dsh-mb-stop-icon{display:block;flex:none}',
+      '.dsh-mb-view{box-sizing:border-box;display:inline-flex;align-items:center;gap:4px;flex:none;height:24px;margin:0;padding:0 8px 0 6px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;font-weight:500;line-height:16px;white-space:nowrap;cursor:pointer;transition:background-color .12s,color .12s}',
+      '.dsh-mb-view:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}',
+      '.dsh-mb-view[aria-expanded="true"]{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}',
+      '.dsh-mb-view:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}',
+      '.dsh-mb-view-icon{display:block;flex:none}',
+      '.dsh-mb-detail{box-sizing:border-box;margin-top:4px;padding:8px 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-2)}',
+      '.dsh-mb-detail-label{margin-bottom:4px;color:var(--dsw-alias-label-secondary);font-size:11px;line-height:16px}',
+      '.dsh-mb-code{margin:0;padding:0;max-height:220px;overflow:auto;color:var(--dsw-alias-label-primary);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:18px;white-space:pre-wrap;overflow-wrap:anywhere}',
+      '.dsh-mb-output{margin-top:8px;padding-top:6px;border-top:1px solid var(--dsw-alias-border-l1)}',
+      '.dsh-mb-output .dsh-mb-code{max-height:180px}',
+      '.dsh-mb-detail-note{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}',
+      '.dsh-mb-detail-error{color:var(--dsw-alias-state-error-primary);font-size:12px;line-height:18px}',
+      '.dsh-mb-feedback{margin-top:6px;color:var(--dsw-alias-state-error-primary);font-size:12px;line-height:18px;overflow-wrap:anywhere}',
+      '@media (prefers-reduced-motion:reduce){.dsh-mb-stop,.dsh-mb-view{transition:none}}',
+    ].join('')
+
+    /* --------------------------------------------------------------- wire */
+
+    async function readJson(response) {
+      let data = null
+      try { data = await response.json() } catch { data = null }
+      if (data !== null && typeof data === 'object' && data.ok === false && typeof data.error === 'string') {
+        return data
+      }
+      if (!response.ok) throw new Error('HTTP ' + response.status)
+      if (data === null || typeof data !== 'object') throw new Error('Invalid response')
+      return data
+    }
+
+    async function getActiveCalls(signal) {
+      const response = await fetch(STATUS_URL, {
+        method: 'GET',
+        credentials: 'include',
+        cache: 'no-store',
+        signal,
+      })
+      const data = await readJson(response)
+      if (data.ok !== true || !Array.isArray(data.calls)) throw new Error('Invalid status response')
+      return data.calls
+    }
+
+    async function stopToolCall(sessionId, callId, signal) {
+      const response = await fetch(STOP_URL, {
+        method: 'POST',
+        credentials: 'include',
+        cache: 'no-store',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sessionId, callId }),
+        signal,
+      })
+      return readJson(response)
+    }
+
+    async function getCallDetail(sessionId, callId, signal) {
+      const response = await fetch(DETAIL_URL, {
+        method: 'POST',
+        credentials: 'include',
+        cache: 'no-store',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sessionId, callId }),
+        signal,
+      })
+      return readJson(response)
+    }
+
+    function callKey(call) {
+      return call.sessionId + '\u0000' + call.callId
+    }
+
+    function normalizeCalls(raw) {
+      const calls = []
+      for (const value of raw) {
+        if (value === null || typeof value !== 'object') continue
+        if (typeof value.callId !== 'string' || value.callId === '') continue
+        if (typeof value.sessionId !== 'string' || value.sessionId === '') continue
+        const rootCallId = typeof value.rootCallId === 'string' && value.rootCallId !== ''
+          ? value.rootCallId
+          : value.callId
+        calls.push({
+          sessionId: value.sessionId,
+          callId: value.callId,
+          rootCallId,
+          nested: value.callId !== rootCallId,
+          toolName: typeof value.toolName === 'string' ? value.toolName : '',
+          title: typeof value.title === 'string' ? value.title : '',
+          stopping: value.stopping === true,
+        })
+      }
+      return calls
+    }
+
+    function normalizeOutput(raw) {
+      if (raw !== null && typeof raw === 'object' && raw.available === true && typeof raw.text === 'string') {
+        return { available: true, text: raw.text, truncated: raw.truncated === true }
+      }
+      return { available: false, text: '', truncated: false }
+    }
+
+    /* ----------------------------------------------------------- component */
+
+    function StopIcon() {
+      return h('svg', {
+        className: 'dsh-mb-stop-icon',
+        width: 11,
+        height: 11,
+        viewBox: '0 0 12 12',
+        'aria-hidden': 'true',
+        focusable: 'false',
+      }, h('rect', { x: 1, y: 1, width: 10, height: 10, rx: 2.25, fill: 'currentColor' }))
+    }
+
+    function CodeIcon() {
+      return h('svg', {
+        className: 'dsh-mb-view-icon',
+        width: 13,
+        height: 13,
+        viewBox: '0 0 16 16',
+        fill: 'none',
+        'aria-hidden': 'true',
+        focusable: 'false',
+      }, [
+        h('path', {
+          key: 'left',
+          d: 'M5.25 4.25 1.5 8l3.75 3.75',
+          stroke: 'currentColor',
+          strokeWidth: 1.5,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+        }),
+        h('path', {
+          key: 'right',
+          d: 'M10.75 4.25 14.5 8l-3.75 3.75',
+          stroke: 'currentColor',
+          strokeWidth: 1.5,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+        }),
+      ])
+    }
+
+    function ActiveCallsDock({ sessionId, t }) {
+      const [calls, setCalls] = useState([])
+      const [busyKeys, setBusyKeys] = useState({})
+      const [viewKeys, setViewKeys] = useState({})
+      const [details, setDetails] = useState({})
+      const [detailLoading, setDetailLoading] = useState({})
+      const [detailErrors, setDetailErrors] = useState({})
+      const [feedback, setFeedback] = useState(null)
+      const mountedRef = useRef(true)
+      const busyRef = useRef(new Set())
+      const stopControllersRef = useRef(new Set())
+      const detailPendingRef = useRef(new Set())
+      const detailControllersRef = useRef(new Set())
+      const feedbackTimerRef = useRef(null)
+
+      function showFeedback(message) {
+        if (feedbackTimerRef.current !== null) clearTimeout(feedbackTimerRef.current)
+        setFeedback(message)
+        feedbackTimerRef.current = setTimeout(() => {
+          feedbackTimerRef.current = null
+          if (mountedRef.current) setFeedback(null)
+        }, FEEDBACK_MS)
+      }
+
+      useEffect(() => {
+        mountedRef.current = true
+        return () => {
+          mountedRef.current = false
+          for (const controller of stopControllersRef.current) controller.abort()
+          stopControllersRef.current.clear()
+          for (const controller of detailControllersRef.current) controller.abort()
+          detailControllersRef.current.clear()
+          if (feedbackTimerRef.current !== null) clearTimeout(feedbackTimerRef.current)
+        }
+      }, [])
+
+      // Poll only the Host's authoritative registry for this Session. A failed
+      // poll keeps the last confirmed list; the next poll repairs it. No DOM
+      // state is read here: only the authenticated status route and timers.
+      useEffect(() => {
+        let disposed = false
+        let pollRunning = false
+        let pollAbort = null
+        let lastSerialized = '[]'
+        const ownerSessionId = typeof sessionId === 'string' ? sessionId : ''
+        const applyCalls = (next) => {
+          const serialized = JSON.stringify(next)
+          if (serialized === lastSerialized) return
+          lastSerialized = serialized
+          setCalls(next)
+        }
+        const refresh = async () => {
+          if (disposed || pollRunning) return
+          pollRunning = true
+          const controller = new AbortController()
+          pollAbort = controller
+          try {
+            const raw = await getActiveCalls(controller.signal)
+            if (disposed) return
+            const own = normalizeCalls(raw).filter(call => call.sessionId === ownerSessionId)
+            applyCalls(own)
+          } catch (error) {
+            // Transient status failure: keep the confirmed controls visible.
+          } finally {
+            if (pollAbort === controller) pollAbort = null
+            pollRunning = false
+          }
+        }
+        const timer = setInterval(refresh, POLL_MS)
+        refresh()
+        return () => {
+          disposed = true
+          clearInterval(timer)
+          if (pollAbort !== null) pollAbort.abort()
+        }
+      }, [sessionId])
+
+      const stopOne = (call) => {
+        const key = callKey(call)
+        if (busyRef.current.has(key)) return
+        busyRef.current.add(key)
+        setBusyKeys(previous => ({ ...previous, [key]: true }))
+        const controller = new AbortController()
+        stopControllersRef.current.add(controller)
+        const timeoutId = setTimeout(() => {
+          const error = new Error('Stop request timed out')
+          error.name = 'TimeoutError'
+          controller.abort(error)
+        }, REQUEST_TIMEOUT_MS)
+        stopToolCall(call.sessionId, call.callId, controller.signal).then((result) => {
+          if (!mountedRef.current) return
+          if (result?.ok === true) {
+            setCalls(previous => previous.map(item =>
+              callKey(item) === key ? { ...item, stopping: true } : item))
+            return
+          }
+          if (result?.error === 'not_running') {
+            setCalls(previous => previous.filter(item => callKey(item) !== key))
+            showFeedback(t('toast.notRunning'))
+            return
+          }
+          showFeedback(t('toast.failed'))
+        }, (error) => {
+          if (!mountedRef.current || error?.name === 'AbortError') return
+          showFeedback(t('toast.failed'))
+        }).finally(() => {
+          clearTimeout(timeoutId)
+          busyRef.current.delete(key)
+          stopControllersRef.current.delete(controller)
+          if (mountedRef.current) {
+            setBusyKeys(previous => {
+              if (previous[key] !== true) return previous
+              const next = { ...previous }
+              delete next[key]
+              return next
+            })
+          }
+        })
+      }
+
+      const loadDetail = (call, initial) => {
+        const key = callKey(call)
+        if (detailPendingRef.current.has(key)) return
+        detailPendingRef.current.add(key)
+        if (initial) {
+          setDetailLoading(previous => ({ ...previous, [key]: true }))
+          setDetailErrors(previous => {
+            if (previous[key] === undefined) return previous
+            const next = { ...previous }
+            delete next[key]
+            return next
+          })
+        }
+        const controller = new AbortController()
+        detailControllersRef.current.add(controller)
+        const timeoutId = setTimeout(() => {
+          const error = new Error('Call detail request timed out')
+          error.name = 'TimeoutError'
+          controller.abort(error)
+        }, REQUEST_TIMEOUT_MS)
+        getCallDetail(call.sessionId, call.callId, controller.signal).then((result) => {
+          if (!mountedRef.current) return
+          if (result?.ok === true && typeof result.code === 'string') {
+            setDetails(previous => ({
+              ...previous,
+              [key]: {
+                code: result.code,
+                truncated: result.truncated === true,
+                output: normalizeOutput(result.output),
+              },
+            }))
+            setDetailErrors(previous => {
+              if (previous[key] === undefined) return previous
+              const next = { ...previous }
+              delete next[key]
+              return next
+            })
+            return
+          }
+          if (initial) setDetailErrors(previous => ({ ...previous, [key]: t('detail.failed') }))
+        }, (error) => {
+          if (!mountedRef.current || error?.name === 'AbortError') return
+          if (initial) setDetailErrors(previous => ({ ...previous, [key]: t('detail.failed') }))
+        }).finally(() => {
+          clearTimeout(timeoutId)
+          detailPendingRef.current.delete(key)
+          detailControllersRef.current.delete(controller)
+          if (mountedRef.current) {
+            setDetailLoading(previous => {
+              if (previous[key] !== true) return previous
+              const next = { ...previous }
+              delete next[key]
+              return next
+            })
+          }
+        })
+      }
+
+      const toggleDetail = (call) => {
+        const key = callKey(call)
+        if (viewKeys[key] === true) {
+          setViewKeys(previous => ({ ...previous, [key]: false }))
+          return
+        }
+        setViewKeys(previous => ({ ...previous, [key]: true }))
+        loadDetail(call, details[key] === undefined)
+      }
+
+      // While a detail panel is open, refresh its code/output from the Host so
+      // job-backed shell calls show output as it arrives. Only open panels are
+      // polled; closing or settling removes the timer.
+      useEffect(() => {
+        const expanded = calls.filter(call => viewKeys[callKey(call)] === true)
+        if (expanded.length === 0) return undefined
+        const timer = setInterval(() => {
+          for (const call of expanded) loadDetail(call, false)
+        }, DETAIL_REFRESH_MS)
+        return () => clearInterval(timer)
+      }, [calls, viewKeys])
+
+      if (calls.length === 0 && feedback === null) return null
+
+      const itemNodes = calls.map(call => {
+        const key = callKey(call)
+        const stopping = call.stopping || busyKeys[key] === true
+        const expanded = viewKeys[key] === true
+        const toolLabel = call.toolName === '' ? call.callId : call.toolName
+        const label = stopping ? t('action.stopping') : t('action.end')
+        const accessibleName = (call.nested ? t('action.ariaNested') : t('action.aria'))
+          + ': ' + toolLabel + ' [' + call.callId + ']'
+          + (call.title === '' ? '' : ' — ' + call.title)
+        const tooltip = (stopping ? t('action.stopping') : t('action.tooltip'))
+          + ' · ' + toolLabel + ' · ' + call.callId
+          + (call.title === '' ? '' : ' · ' + call.title)
+        const viewLabel = expanded ? t('detail.hide') : t('detail.show')
+        const detail = details[key]
+        const loading = detailLoading[key] === true
+        const detailError = typeof detailErrors[key] === 'string' ? detailErrors[key] : null
+
+        const output = detail?.output ?? { available: false, text: '', truncated: false }
+        const outputNode = !output.available
+          ? h('div', { key: 'unavailable', className: 'dsh-mb-detail-note' }, t('output.unavailable'))
+          : output.text === ''
+            ? h('div', { key: 'empty', className: 'dsh-mb-detail-note' }, t('output.empty'))
+            : [
+              h('pre', { key: 'text', className: 'dsh-mb-code', tabIndex: 0 }, output.text),
+              output.truncated
+                ? h('div', { key: 'truncated', className: 'dsh-mb-detail-note' }, t('detail.truncated'))
+                : null,
+            ]
+
+        const detailNode = !expanded
+          ? null
+          : h('div', { key: 'detail', className: 'dsh-mb-detail' }, [
+            h('div', { key: 'label', className: 'dsh-mb-detail-label' }, t('detail.title')),
+            loading
+              ? h('div', { key: 'loading', className: 'dsh-mb-detail-note', role: 'status' }, t('detail.loading'))
+              : detailError !== null
+                ? h('div', { key: 'error', className: 'dsh-mb-detail-error', role: 'alert' }, detailError)
+                : detail !== undefined
+                  ? [
+                    h('pre', { key: 'code', className: 'dsh-mb-code', tabIndex: 0 }, detail.code === '' ? '—' : detail.code),
+                    detail.truncated
+                      ? h('div', { key: 'truncated', className: 'dsh-mb-detail-note' }, t('detail.truncated'))
+                      : null,
+                    h('div', { key: 'output', className: 'dsh-mb-output' }, [
+                      h('div', { key: 'label', className: 'dsh-mb-detail-label' }, t('output.title')),
+                      outputNode,
+                    ]),
+                  ]
+                  : h('div', { key: 'empty', className: 'dsh-mb-detail-note' }, t('detail.loading')),
+          ])
+
+        return h('div', { key, className: 'dsh-mb-entry' }, [
+          h('div', {
+            key: 'row',
+            className: 'dsh-mb-item',
+            'data-manual-brake-call': call.callId,
+            'data-manual-brake-nested': call.nested ? 'true' : undefined,
+          }, [
+            h('span', { key: 'tool', className: 'dsh-mb-tool' }, toolLabel),
+            h('span', {
+              key: 'summary',
+              className: 'dsh-mb-summary',
+              title: call.title === '' ? undefined : call.title,
+            }, call.title),
+            call.nested
+              ? h('span', { key: 'nested', className: 'dsh-mb-tag' }, t('dock.nested'))
+              : null,
+            h('span', { key: 'id', className: 'dsh-mb-id', title: call.callId }, '#' + call.callId),
+            h('button', {
+              key: 'view',
+              type: 'button',
+              className: 'dsh-mb-view',
+              title: viewLabel,
+              'aria-label': viewLabel + ': ' + toolLabel + ' [' + call.callId + ']',
+              'aria-expanded': expanded ? 'true' : 'false',
+              'data-manual-brake-view': 'code',
+              onClick: () => toggleDetail(call),
+            }, [h(CodeIcon, { key: 'icon' }), h('span', { key: 'label' }, viewLabel)]),
+            h('button', {
+              key: 'end',
+              type: 'button',
+              className: 'dsh-mb-stop',
+              disabled: stopping,
+              title: tooltip,
+              'aria-label': accessibleName,
+              'aria-busy': stopping ? 'true' : undefined,
+              'data-manual-brake-state': stopping ? 'stopping' : 'ready',
+              onClick: () => stopOne(call),
+            }, [h(StopIcon, { key: 'icon' }), h('span', { key: 'label' }, label)]),
+          ]),
+          detailNode,
+        ])
+      })
+
+      return h(React.Fragment, null,
+        h('style', { key: 'style' }, CSS),
+        h('div', {
+          key: 'dock',
+          className: 'dsh-mb-dock',
+          role: 'group',
+          'aria-label': t('dock.label'),
+          'data-manual-brake-dock': '',
+        }, [
+          h('div', { key: 'head', className: 'dsh-mb-head' }, [
+            h('span', { key: 'icon', className: 'dsh-mb-head-icon', 'aria-hidden': 'true' },
+              h('svg', {
+                width: 16,
+                height: 16,
+                viewBox: '0 0 16 16',
+                fill: 'none',
+                focusable: 'false',
+              }, [
+                h('rect', {
+                  key: 'ring', x: 2, y: 2, width: 12, height: 12, rx: 3.25,
+                  stroke: 'currentColor', strokeWidth: 1.5,
+                }),
+                h('rect', { key: 'core', x: 5, y: 5, width: 6, height: 6, rx: 1.5, fill: 'currentColor' }),
+              ])),
+            h('span', { key: 'title', className: 'dsh-mb-title' }, t('dock.title')),
+            calls.length === 0
+              ? null
+              : h('span', { key: 'count', className: 'dsh-mb-count' }, t('dock.count', { count: calls.length })),
+          ]),
+          itemNodes.length === 0
+            ? null
+            : h('div', { key: 'items', className: 'dsh-mb-items' }, itemNodes),
+          feedback === null
+            ? null
+            : h('div', { key: 'feedback', className: 'dsh-mb-feedback', role: 'alert', 'aria-live': 'assertive' }, feedback),
+        ]))
+    }
+
+    /* ---------------------------------------------------------------- apply */
+
+    function apply(ctx) {
+      ctx.effect(
+        () => ctx.locale.register(NS, STRINGS),
+        'manual-brake: dictionaries',
+      )
+      ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
+        name: 'conversation.input.dock',
+        id: 'manual-brake.active-calls',
+        order: 40,
+        locale: NS,
+      }, ActiveCallsDock))
+    }
+
+    return {
+      inject: ['slots', 'locale'],
+      apply,
+    }
+  },
+})

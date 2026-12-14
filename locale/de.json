@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Manuelle Bremse für Tool-Aufrufe",
+    "description": "Fügt jeder laufenden Tool-Aufrufkarte eine Schaltfläche Beenden hinzu, einschließlich verschachtelter Unteraufrufe und benutzerdefinierter Tool-Ansichten. Ein Klick bricht nur diesen Aufruf ab, beendet einen von ihm gestarteten Prozess, wenn das Tool die Abbrechung unterstützt, und teilt dem Agenten mit, dass der Aufruf vom Benutzer manuell beendet wurde. Bereits abgeschlossene Aufrufe zeigen keine Schaltfläche. Die Abbrechung hängt davon ab, dass das Tool sein Abbruchsignal beachtet; ein nicht kooperierendes Tool im selben Prozess benötigt daher möglicherweise länger zum Beenden."
+  }
+}

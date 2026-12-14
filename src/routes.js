@@ -1,0 +1,108 @@
+/** Exact authenticated Fetch handlers for the manual-brake Client dock. */
+
+import { DETAIL_PATH, MAX_IDENTIFIER_LENGTH, STATUS_PATH, STOP_PATH } from './protocol.js'
+
+/** JSON response with no-store caching. */
+function json(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store',
+    },
+  })
+}
+
+/** Whether a value is a bounded non-empty wire identifier. */
+function identifier(value) {
+  return typeof value === 'string' && value.length > 0 && value.length <= MAX_IDENTIFIER_LENGTH
+}
+
+/**
+ * Build the three Fetch routes. The carrier has already enforced owner-only
+ * admission before these handlers run; no caller-supplied path or selector is
+ * used to reach arbitrary Host state.
+ * @param {{ snapshot: () => Array<object>, requestStop: (target: { sessionId: string, callId: string }) => object, detail: (target: { sessionId: string, callId: string }) => object }} registry - live call registry.
+ * @returns {{ routes: Array<object>, handleStatus: Function, handleStop: Function, handleDetail: Function }} routes and direct handlers.
+ */
+export function createRouteHandlers(registry) {
+  async function handleStatus(request) {
+    if (request.method !== 'GET') {
+      return new Response(JSON.stringify({ ok: false, error: 'method_not_allowed' }), {
+        status: 405,
+        headers: { allow: 'GET', 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+      })
+    }
+    return json({ ok: true, calls: registry.snapshot() })
+  }
+
+  async function handleStop(request) {
+    if (request.method !== 'POST') {
+      return new Response(JSON.stringify({ ok: false, error: 'method_not_allowed' }), {
+        status: 405,
+        headers: { allow: 'POST', 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+      })
+    }
+    let body
+    try {
+      body = await request.json()
+    } catch {
+      return json({ ok: false, error: 'invalid_json', message: 'Expected a JSON request body.' }, 400)
+    }
+    if (body === null || typeof body !== 'object' || !identifier(body.sessionId) || !identifier(body.callId)) {
+      return json({
+        ok: false,
+        error: 'invalid_request',
+        message: 'Expected JSON with string sessionId and callId.',
+      }, 400)
+    }
+    const result = registry.requestStop({ sessionId: body.sessionId, callId: body.callId })
+    return json(result, result.ok ? 200 : 409)
+  }
+
+  async function handleDetail(request) {
+    if (request.method !== 'POST') {
+      return new Response(JSON.stringify({ ok: false, error: 'method_not_allowed' }), {
+        status: 405,
+        headers: { allow: 'POST', 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+      })
+    }
+    let body
+    try {
+      body = await request.json()
+    } catch {
+      return json({ ok: false, error: 'invalid_json', message: 'Expected a JSON request body.' }, 400)
+    }
+    if (body === null || typeof body !== 'object' || !identifier(body.sessionId) || !identifier(body.callId)) {
+      return json({
+        ok: false,
+        error: 'invalid_request',
+        message: 'Expected JSON with string sessionId and callId.',
+      }, 400)
+    }
+    const result = registry.detail({ sessionId: body.sessionId, callId: body.callId })
+    return json(result, result.ok ? 200 : 409)
+  }
+
+  const routes = [
+    {
+      path: STATUS_PATH,
+      methods: ['GET'],
+      requestBody: 'buffered',
+      fetch: handleStatus,
+    },
+    {
+      path: STOP_PATH,
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: handleStop,
+    },
+    {
+      path: DETAIL_PATH,
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: handleDetail,
+    },
+  ]
+  return { routes, handleStatus, handleStop, handleDetail }
+}

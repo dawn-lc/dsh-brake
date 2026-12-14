@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Freno manual para llamadas a herramientas",
+    "description": "Añade un botón Finalizar a cada tarjeta de llamada a herramienta en ejecución, incluidas las subllamadas anidadas y las vistas de herramientas personalizadas. Al pulsarlo se cancela solo esa llamada, se termina el proceso que haya iniciado cuando la herramienta admite cancelación y se avisa al agente de que la llamada la finalizó manualmente el usuario. Las llamadas ya terminadas no muestran botón. La cancelación depende de que la herramienta respete su señal de aborto, por lo que una herramienta del mismo proceso que no lo haga puede tardar más en detenerse."
+  }
+}

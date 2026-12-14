@@ -1,0 +1,77 @@
+{
+  "name": "dsh-manual-brake",
+  "version": "1.0.0",
+  "description": "Stops a running DeepSeek Harness tool call on demand: cancels only that call, asks its process to stop, and tells the agent the user ended it manually.",
+  "type": "module",
+  "main": "./index.js",
+  "author": {
+    "name": "dawn-lc",
+    "url": "https://github.com/dawn-lc"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dawn-lc/dsh-manual-brake.git"
+  },
+  "homepage": "https://github.com/dawn-lc/dsh-manual-brake#readme",
+  "bugs": {
+    "url": "https://github.com/dawn-lc/dsh-manual-brake/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "deepseek",
+    "tool-call",
+    "tool-cancellation",
+    "abort",
+    "manual-stop"
+  ],
+  "engines": {
+    "dsh": "^0.3.0-rc.2"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "src",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "docs",
+    "README.md",
+    "README.zh.md",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-slots"
+      ]
+    }
+  }
+}
