@@ -42,6 +42,9 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses
   transparent same-step retry. `keepInbox` preserves already queued input.
 - The 10-second idle threshold is currently a Client constant; auxiliary
   requests and requests in automatic-retry backoff are not shown.
+- Live-verified on DSH `0.3.0-rc.3`: a click on the stalled model row aborted
+  the silent step and the queued retry turn reached the Agent and resumed work
+  (see `docs/VERIFICATION.md`).
 
 ## [1.0.0] - 2026-12-15
 

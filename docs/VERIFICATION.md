@@ -127,12 +127,22 @@ final checks.
   `Agent.followup()` with a `manual-brake` user message containing the retry
   instruction, and refuses idle/foreign/missing Agents with `409` without
   calling either method.
-- **Not yet live-verified:** a real upstream model stream that stays silent for
-  ten seconds, a click on the new model-request row, and the resulting new
-  retry turn have not been exercised end-to-end. The Client row and API shape
-  are implemented, and metadata/locales/static checks pass, but the rendered
-  model-request row and real adapter abort timing remain to be confirmed on a
-  real stall. Do not treat this feature as live-proven until that is done.
+- **Live click verified on DSH `0.3.0-rc.3`** in Session
+  `session-defe71b0-6ed9-4ea2-a416-4acb79095558`: a main model request started
+  at turn 38 / step 35 (`step/start` seq 14166, `02:16:31.788Z`) and produced
+  no further stream events for about 3 minutes 54 seconds. The user clicked
+  **End & retry** on the 1.1.0 model-request row:
+  - `agent/inbox/spliced` seq 14167 at `02:20:25.570Z`;
+  - `assistant/message` seq 14168, `step/end` seq 14169, and `turn/end` seq
+    14170 with `reason: { kind: "aborted", reason: { kind: "user" } }`;
+  - `turn/start` seq 14171 and `user/message` seq 14174 at
+    `02:20:25.725Z` with the `source.kind = "manual-brake"` retry instruction
+    (`The previous model request was manually ended ...`);
+  - the Agent resumed at seq 14176 `02:20:36.326Z` with
+    “继续。先把新构建部署并拿到「菜单关着」的布局基线…” and continued with
+    new `run_code` calls (seq 14177 onward).
+  This confirms the rendered row/button could be operated, the current turn
+  was aborted, and a new retry turn reached the Agent and resumed work.
 
 ## Remaining limits
 

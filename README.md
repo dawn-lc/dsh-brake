@@ -8,9 +8,9 @@ Manual brake for DeepSeek Harness (DSH): stop one running tool call from the
 composer without cancelling the rest of the Agent turn, or end a long-silent
 main model request and ask the Agent to retry it.
 
-A session-scoped **Running tool calls** dock (运行中的工具调用) appears directly
-above the message composer while tools are executing. Every call has its own
-row with **View code** (查看代码) and **End** (结束) buttons.
+A session-scoped **Running tool calls** dock appears directly above the message
+composer while tools are executing. Every call has its own row with **View
+code** and **End** buttons.
 
 - **View code** fetches the call's current code/command on demand, shows it in
   a read-only panel with the full input JSON fallback for non-code tools, and
@@ -26,7 +26,7 @@ row with **View code** (查看代码) and **End** (结束) buttons.
   `conversation.input.dock` slot and authenticated Fetch routes only. There are
   no DOM selectors, measurements, portals, observers or positioning tricks.
 
-Read this in [简体中文](README.zh.md).
+Read this in [Chinese](README.zh.md).
 
 ## Install
 
@@ -63,22 +63,21 @@ No additional npm packages are installed at runtime.
 
 ## Use
 
-1. Ensure **Manual brake for tool calls and model requests**
-   (工具调用与模型请求手动刹车) is enabled in
+1. Ensure **Manual brake for tool calls and model requests** is enabled in
    **Plugins**.
 2. Start a tool call. For the current Session, a **Running tool calls** card
    appears directly above the composer. Each row shows the wire tool name, an
    argument summary, the full call id and — for PTC subcalls — a **Nested**
    tag. Each row spans the dock width; the summary flexes into available space
    and only ellipsizes when the width is actually tight.
-3. Click **View code** (查看代码) to inspect the call before deciding:
+3. Click **View code** to inspect the call before deciding:
    - **Call code / input** shows the command/script/code for executable tools
      and formatted JSON arguments for other tools;
    - **Live output** shows job-backed shell output and refreshes about every
      0.7 s while the panel is open;
-   - Click **Hide code** (收起代码) to collapse the panel.
-4. Click **End** (结束) to stop that call. The button changes to
-   **Stopping…** (正在结束…) until the call settles; then its row disappears
+   - Click **Hide code** to collapse the panel.
+4. Click **End** to stop that call. The button changes to
+   **Stopping…** until the call settles; then its row disappears
    and the normal transcript shows the manual-stop failure. The Agent receives
    that failed tool result plus an explicit next-step notice.
 

@@ -10,8 +10,8 @@ DeepSeek Harness（DSH）的手动刹车插件：在输入框上方的控制条�
 
 - **查看代码**：按需读取该调用当前的代码/命令，展示在只读面板中；非代码工具显示完整入参 JSON。面板展开期间还会刷新 **运行输出**。
 - **结束**：只取消所点的调用，要求其进程停止，并明确通知智能体这次调用是用户手动结束的。
-- **无响应的模型请求**：主模型请求连续 10 秒没有新的流输出时，停靠条会出现 **模型请求** 行，显示 provider/model、已静默秒数与 **结束并重试** 按钮。点击后取消当前智能体回合，并排队一条可见的后续用户消息，通知智能体基于现有对话历史重试。
-- Client **完全无 DOM 锚定**：只使用受支持的 `conversation.input.dock` 槽位和带鉴权的 Fetch 路由，不查询/测量/定位任何 DOM。
+- **无响应的模型请求**：主模型请求连续 10 秒没有新的流输出时，停靠条会出现 **模型请求** 行，显示服务商 / 模型、已静默秒数与 **结束并重试** 按钮。点击后取消当前智能体回合，并排队一条可见的后续用户消息，通知智能体基于现有对话历史重试。
+- 客户端**完全无 DOM 锚定**：只使用受支持的 `conversation.input.dock` 槽位和带鉴权的 Fetch 路由，不查询/测量/定位任何 DOM。
 
 [English README](README.md)
 
@@ -19,9 +19,9 @@ DeepSeek Harness（DSH）的手动刹车插件：在输入框上方的控制条�
 
 ### 从 npm 安装（推荐）
 
-在 DSH 的插件管理中选择 **添加插件**，安装 npm 包 [`dsh-manual-brake`](https://www.npmjs.com/package/dsh-manual-brake)。本 bundle 面向 DSH `^0.3.0-rc.2`（已在 `0.3.0-rc.2` 验证，并在 `0.3.0-rc.3` 加载运行），是零运行时 npm 依赖的 ESM 包。
+在 DSH 的插件管理中选择 **添加插件**，安装 npm 包 [`dsh-manual-brake`](https://www.npmjs.com/package/dsh-manual-brake)。本插件包面向 DSH `^0.3.0-rc.2`（已在 `0.3.0-rc.2` 验证，并在 `0.3.0-rc.3` 加载运行），是零运行时 npm 依赖的 ESM 包。
 
-如果手动维护 DSH profile，本包就是标准 DSH bundle：把 `dsh-manual-brake` 加入 profile 的 bundle 列表即可（插件管理会自动完成依赖安装和该步骤）。
+如果手动维护 DSH 配置档案，本包就是标准 DSH 插件包：把 `dsh-manual-brake` 加入配置档案的插件包列表即可（插件管理会自动完成依赖安装和该步骤）。
 
 ### 本地源码开发
 
@@ -29,12 +29,12 @@ DeepSeek Harness（DSH）的手动刹车插件：在输入框上方的控制条�
 git clone https://github.com/dawn-lc/dsh-manual-brake.git
 ```
 
-在 **插件 → 添加插件** 选择仓库目录。修改源码后重新加载 `manual-brake` 行（例如用 `plugin_manager set_plugin` 作用于 `include:manual-brake`）；Client 改动通过 Client HMR 到达已打开的页面。
+在 **插件 → 添加插件** 选择仓库目录。修改源码后重新加载 `manual-brake` 行（例如用 `plugin_manager set_plugin` 作用于 `include:manual-brake`）；客户端改动通过客户端热更新到达已打开的页面。
 
 ### 环境要求
 
 - DeepSeek Harness `^0.3.0-rc.2`（`engines.dsh`）。
-- 标准 Client 槽位 `conversation.input.dock`（由 `@deepseek-ai/dsh-client-ui-conversation` 提供）、Locale 服务，以及 Host 的 `tools` 与 `connection.fetch` 服务。
+- 标准客户端槽位 `conversation.input.dock`（由 `@deepseek-ai/dsh-client-ui-conversation` 提供）、本地化服务，以及宿主的 `tools` 与 `connection.fetch` 服务。
 
 运行时不安装任何额外 npm 包。
 
@@ -50,7 +50,7 @@ git clone https://github.com/dawn-lc/dsh-manual-brake.git
 
 并行调用与 PTC 嵌套子调用各自拥有独立行与按钮。准备中、等待审批、已完成及历史调用不会列出。若调用在轮询与点击之间刚好结束，控制条会显示内联的“已不在运行”提示，不会重试。
 
-5. 当一个**主**模型请求连续 10 秒没有新的流输出时，停靠条显示 **无响应的模型请求**，包含 provider/model、已静默秒数与 **结束并重试** 按钮。点击后结束当前智能体回合（同时中止进行中的模型请求），并排队一条可见的后续用户消息，通知智能体基于现有对话历史重试。被取消的回合静止后，重试会作为下一个回合开始。
+5. 当一个**主**模型请求连续 10 秒没有新的流输出时，停靠条显示 **无响应的模型请求**，包含服务商 / 模型、已静默秒数与 **结束并重试** 按钮。点击后结束当前智能体回合（同时中止进行中的模型请求），并排队一条可见的后续用户消息，通知智能体基于现有对话历史重试。被取消的回合静止后，重试会作为下一个回合开始。
 
 仍在流式生成参数的准备中工具调用从未进入 `tools/execute`，所以没有逐调用 **结束** 按钮。如果它的模型请求持续静默达到阈值，会由 **无响应的模型请求** 行接管：该操作结束卡住的生成并要求重试，而不是假装去终止一个从未启动的工具进程。
 
@@ -72,11 +72,9 @@ DSH `0.3.0-rc.2` 没有逐调用的动作槽位：卡片级槽位只有 `tool.ca
 
 对无响应的主模型请求，**结束并重试** 调用 DSH 公开的
 `Agent.cancel({ kind: 'user' }, { keepInbox: true })`，随后用
-`Agent.followup(...)` 添加一条新的用户消息：
+`Agent.followup(...)` 添加一条新的用户消息。提示词正文为英文，含义如下：
 
-> The previous model request was manually ended by the user because it had not
-> produced any output for a long time. The user asked you to retry it. Retry
-> the model request now using the existing conversation history.
+> 上一条模型请求因长时间没有产生输出而被用户手动结束。用户要求重试。请立即使用现有的对话历史重试该模型请求。
 
 被取消的回合按 DSH 普通的用户取消记录结束，而不是产生 `ManualBrakeStopError`。`keepInbox` 会保留已经排队的输入；重试指令作为可见的用户消息追加，并启动一个新回合。
 
@@ -93,14 +91,14 @@ DSH `0.3.0-rc.2` 没有逐调用的动作槽位：卡片级槽位只有 `tool.ca
 
 ## 隐私与安全
 
-- 插件不发起任何外部网络请求。Client 只调用同源的 `/api/local/dsh-manual-brake` 精确 Fetch 路由：
+- 插件不发起任何外部网络请求。客户端只调用同源的 `/api/local/dsh-manual-brake` 精确 Fetch 路由：
   - `GET /status` — 登记表中的活动调用（调用 ID、工具名、摘要、状态/时间）；
   - `POST /detail` — 按需读取单个活动调用的代码/入参与可用时的实时输出；
   - `POST /stop` — 取消单个活动调用；
   - `POST /model-retry` — 结束匹配的活动主模型请求所在回合，并排队明确的重试后续消息。
-- 路由注册在 DSH 带鉴权的 Connection 载体上，只允许 owner peer 访问；未鉴权探测返回 `401`。调用 ID、代码与输出不会通过本插件离开本机 Host。
-- 活动调用状态仅存内存且属于当前 Host 进程，重启 DSH 即清空。插件不写磁盘，也不保存凭据或配置。
-- 结束调用只中止该调用自己的信号；不授予或确认任何权限，也不暴露为模型可调用的工具——这些控件仅面向用户 UI。
+- 路由注册在 DSH 带鉴权的连接载体上，只允许所有者访问；未鉴权探测返回 `401`。调用 ID、代码与输出不会通过本插件离开本机宿主。
+- 活动调用状态仅存内存且属于当前宿主进程，重启 DSH 即清空。插件不写磁盘，也不保存凭据或配置。
+- 结束调用只中止该调用自己的信号；不授予或确认任何权限，也不暴露为模型可调用的工具——这些控件仅面向用户界面。
 
 ## 限制
 
@@ -116,14 +114,14 @@ DSH `0.3.0-rc.2` 没有逐调用的动作槽位：卡片级槽位只有 `tool.ca
 
 | 现象 | 检查 |
 | --- | --- |
-| 工具运行时没有控制条 | 确认 bundle 已启用、页面已接收 Client 更新，且调用已进入分派（准备中或等待审批的调用不列出）。 |
+| 工具运行时没有控制条 | 确认插件包已启用、页面已接收客户端更新，且调用已进入分派（准备中或等待审批的调用不列出）。 |
 | **查看代码** 提示无法读取内容 | 调用可能在轮询与点击之间结束了；仅在行仍活动时重试。 |
 | 运行输出提示不可用 | 当前工具不是 Job 型内置 `bash`/`pwsh`；等待普通结果，或改用内置 shell 工具执行流式命令。 |
 | 按钮一直显示 **正在结束…** | 工具主体尚未静止；某些不协作的同进程工具无法被强杀，可用 DSH 的回合停止控件兜底。 |
 | 准备中的工具调用没有结束按钮 | 准备中的调用尚未分派。它的主模型请求静默达到 10 秒后，使用独立的模型 **结束并重试** 行。 |
 | 等待很久却没有 **无响应的模型请求** 行 | 只有不带 `purpose` 的主请求在连续 10 秒无新 chunk 后才显示；辅助标题/时间线请求被排除。如果请求刚结束或自动重试正处于退避等待，则没有活动行。 |
 | **结束并重试** 提示请求已不在运行 | 请求在点击前已经结束，或流恢复并重置了静默计时；此时没有取消任何内容，请查看对话记录中的新状态。 |
-| 英文界面未在特定语言环境显示 | 字典包含 `en`、`zh`、`ja`、`es`、`fr`、`de`、`ru`、`pt`；未命中时走 DSH 的语言回退链。 |
+| 界面语言未按预期显示 | 字典包含 `en`、`zh`、`ja`、`es`、`fr`、`de`、`ru`、`pt`；未命中时走 DSH 的语言回退链。 |
 
 ## 开发
 
@@ -134,10 +132,10 @@ npm test
 npm pack --dry-run
 ```
 
-31 项 Node 测试覆盖：按调用隔离的登记表、调用代码格式化与边界、实时输出匹配与截断、保留超时/智能体取消语义的信号融合、手动结束通知上下文、主模型请求跟踪与静默计时、流透传与清理、结束并重试的 cancel/follow-up 接线、带鉴权的路由校验、Host 接线、真实子进程终止，以及嵌套 PTC 风格隔离与上下文附加。
+31 项 Node 测试覆盖：按调用隔离的登记表、调用代码格式化与边界、实时输出匹配与截断、保留超时/智能体取消语义的信号融合、手动结束通知上下文、主模型请求跟踪与静默计时、流透传与清理、结束并重试的取消 / 后续消息接线、带鉴权的路由校验、宿主接线、真实子进程终止，以及嵌套 PTC 风格隔离与上下文附加。
 
 ```text
-index.js                 Host 插件：工具包装、模型请求观察 + 带鉴权路由
+index.js                 宿主插件：工具包装、模型请求观察 + 带鉴权路由
 client.js                无 DOM 的 conversation.input.dock React 控制条
 src/brake.js             按调用登记表、信号融合、结束结果构造
 src/live-output.js       可选 Job 实时输出读取
@@ -145,7 +143,7 @@ src/model-requests.js    主 llm/stream 请求跟踪与静默时间戳
 src/routes.js            status / detail / stop / model-retry 精确 Fetch 处理器
 src/protocol.js          路径、错误码、文案
 locale/*.json            8 种语言元数据
-cordis.patch.yml         bundle 插入行（id: manual-brake）
+cordis.patch.yml         插件包插入行（id: manual-brake）
 icon.svg                 原创停止标志图标
 test/*.test.js           Node 测试套件
 docs/VERIFICATION.md     真实 UI 验证记录与限制
@@ -160,7 +158,7 @@ docs/VERIFICATION.md     真实 UI 验证记录与限制
 - 源码与发布：<https://github.com/dawn-lc/dsh-manual-brake>
 - npm 包：<https://www.npmjs.com/package/dsh-manual-brake>
 
-报告问题时请附 DSH 版本、操作系统、受影响的工具名（不要附敏感信息）以及问题发生在控制条、查看代码、实时输出还是取消路径。不要在 issue 中放入 API 密钥或完整敏感命令。
+报告问题时请附 DSH 版本、操作系统、受影响的工具名（不要附敏感信息）以及问题发生在控制条、查看代码、实时输出还是取消路径。不要在问题单中放入 API 密钥或完整敏感命令。
 
 ## 许可证
 
