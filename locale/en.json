@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Manual brake for tool calls",
-    "description": "Adds an End button to every running tool call card, including nested subcalls and custom tool views. Clicking it cancels only that call, terminates any process it started when the tool supports cancellation, and tells the agent the call was ended manually by the user. Already finished calls show no button. Cancellation relies on the tool honoring its abort signal, so a non-cooperative in-process tool may take longer to stop."
+    "title": "Manual brake for tool calls and model requests",
+    "description": "Adds a DOM-free dock above the composer for active tool calls and stalled model requests. Each dispatched call has View code/live output and End: it cancels only that call, asks its process to stop, and tells the agent the call was manually ended by the user. When a main model request has produced no new output for 10 seconds, a separate End & retry button cancels the current turn and queues an explicit retry turn with the existing history. Tool cancellation is cooperative for in-process tools; live output is available only for job-backed built-in bash/pwsh."
   }
 }

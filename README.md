@@ -5,7 +5,8 @@
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Manual brake for DeepSeek Harness (DSH): stop one running tool call from the
-composer without cancelling the rest of the Agent turn.
+composer without cancelling the rest of the Agent turn, or end a long-silent
+main model request and ask the Agent to retry it.
 
 A session-scoped **Running tool calls** dock (运行中的工具调用) appears directly
 above the message composer while tools are executing. Every call has its own
@@ -16,6 +17,11 @@ row with **View code** (查看代码) and **End** (结束) buttons.
   refreshes **Live output** while the panel is open.
 - **End** cancels only the clicked call, asks its process to stop, and tells
   the Agent that the user manually ended that call.
+- **Stalled model requests**: when a main model request has produced no new
+  output for 10 seconds, the dock shows a **Model request** row with its
+  provider/model, silent seconds and an **End & retry** button. That action
+  cancels the current Agent turn and queues a visible follow-up turn asking the
+  Agent to retry from the existing conversation history.
 - The Client is **DOM-free**: it uses the supported
   `conversation.input.dock` slot and authenticated Fetch routes only. There are
   no DOM selectors, measurements, portals, observers or positioning tricks.
@@ -28,7 +34,8 @@ Read this in [简体中文](README.zh.md).
 
 Install package [`dsh-manual-brake`](https://www.npmjs.com/package/dsh-manual-brake)
 with DSH's Plugin Manager (**Plugins → Add plugin**). The bundle targets DSH
-`^0.3.0-rc.2` and is an ESM package with no runtime npm dependencies.
+`^0.3.0-rc.2` (verified on `0.3.0-rc.2` and loaded on `0.3.0-rc.3`) and is an
+ESM package with no runtime npm dependencies.
 
 If you manage a DSH profile manually, the package is a standard DSH bundle:
 add `dsh-manual-brake` to the profile's bundle list (Plugin Manager performs
@@ -47,7 +54,7 @@ open pages through Client HMR.
 
 ### Requirements
 
-- DeepSeek Harness `0.3.0-rc.2` (declared via `engines.dsh: "^0.3.0-rc.2"`).
+- DeepSeek Harness `^0.3.0-rc.2` (declared via `engines.dsh`).
 - The standard `conversation.input.dock` Client slot from
   `@deepseek-ai/dsh-client-ui-conversation`, the Locale service, and the
   Host `tools` + `connection.fetch` services.
@@ -56,7 +63,8 @@ No additional npm packages are installed at runtime.
 
 ## Use
 
-1. Ensure **Manual brake for tool calls** (工具调用手动刹车) is enabled in
+1. Ensure **Manual brake for tool calls and model requests**
+   (工具调用与模型请求手动刹车) is enabled in
    **Plugins**.
 2. Start a tool call. For the current Session, a **Running tool calls** card
    appears directly above the composer. Each row shows the wire tool name, an
@@ -78,6 +86,20 @@ Parallel calls and nested PTC subcalls each have independent rows and buttons.
 Preparing calls, calls waiting for approval, finished calls and historical
 calls are not listed. A click on a call that settles between a poll and the
 click shows an inline "no longer running" message instead of retrying.
+
+5. When a **main** model request has produced no new stream output for 10
+   seconds, the dock shows **Stalled model request** with the provider/model,
+   the silent seconds and an **End & retry** button. Clicking it ends the
+   current Agent turn (cancelling the in-flight model request) and queues a
+   visible follow-up user message asking the Agent to retry from the existing
+   conversation history. The retry runs as the next turn once the cancelled
+   turn reaches quiescence.
+
+A streamed tool call that is still waiting for its arguments never enters
+`tools/execute`, so it has no per-call End button. If its model request stays
+silent for the threshold, it is covered by **Stalled model request** instead:
+the action ends the stalled generation and asks for a retry rather than
+pretending to terminate a tool process that was never started.
 
 ## UI placement: why the controls are above the composer
 
@@ -112,6 +134,18 @@ The Agent turn's own cancellation signal is never aborted, so parallel siblings
 and the next model step remain active. Each call's manual signal is fused with
 the existing caller, timeout and Agent signals, preserving timeout enforcement.
 
+For a stalled main model request, **End & retry** calls DSH's public
+`Agent.cancel({ kind: 'user' }, { keepInbox: true })` and then
+`Agent.followup(...)` with a new user message:
+
+> The previous model request was manually ended by the user because it had not
+> produced any output for a long time. The user asked you to retry it. Retry
+> the model request now using the existing conversation history.
+
+The cancelled turn ends with DSH's normal user-cancellation record, not
+`ManualBrakeStopError`. Already queued input is preserved by `keepInbox`; the
+retry instruction is appended as a visible user message and starts a new turn.
+
 ## Live output and code support
 
 | Tool kind | View code shows | Live output while running |
@@ -133,7 +167,9 @@ the normal transcript when its result commits, not in this live panel.
     timing/status);
   - `POST /detail` — on-demand code/input and, when available, live output of
     one active call;
-  - `POST /stop` — cancel one active call.
+  - `POST /stop` — cancel one active call;
+  - `POST /model-retry` — end a matched active main model request's turn and
+    queue the explicit retry follow-up.
 - The routes are registered through DSH's authenticated Connection carrier,
   which admits only owner peers; unauthenticated probes are rejected with
   `401`. Call ids, code and output never leave the local DSH host through this
@@ -159,8 +195,19 @@ the normal transcript when its result commits, not in this live panel.
 - **No buttons inside cards.** See [UI placement](#ui-placement-why-the-controls-are-above-the-composer).
 - **Active calls only.** Calls that have not entered dispatch (preparing,
   waiting for approval) and already-settled calls are not listed.
-- **No model request or prompt changes** beyond the failed tool result and
-  notice context produced when a user ends a call.
+- **End & retry is turn-level, not per-attempt.** DSH offers no public
+  request-scoped abort; cancelling the current turn (`Agent.cancel`) is what
+  promptly aborts the adapter stream. The retry therefore appears as a new
+  visible user turn rather than a transparent same-step retry, and anything
+  else in the interrupted turn stops with it. Queued input is preserved.
+- **Only main model requests are tracked.** Auxiliary calls that declare a
+  `purpose` (session titles, timeline reports, compaction) are not listed.
+  A request must be silent for 10 seconds before its row appears; any new chunk
+  resets the timer and hides the row. Requests that have already settled cannot
+  be acted on (`409 not_running`).
+- **Tool End makes no model-request or prompt changes** beyond the failed tool
+  result and notice context. Only model **End & retry** adds the visible retry
+  instruction user message described above.
 
 ## Troubleshooting
 
@@ -170,6 +217,9 @@ the normal transcript when its result commits, not in this live panel.
 | **View code** says the input could not be loaded | The call may have settled between the poll and the click; keep the row open only while it is active and retry. |
 | Output says live output is unavailable | The running tool is not job-backed `bash`/`pwsh`; wait for its normal result or use the built-in shell tool for streaming commands. |
 | Button stays on **Stopping…** | The tool body has not reached quiescence yet. Some non-cooperative in-process tools cannot be hard-killed; use DSH's turn stop control as a fallback. |
+| A preparing tool call has no End button | Preparing calls are not dispatched tool calls. Once its main model request has been silent for 10 s, use the separate **End & retry** model row. |
+| No **Stalled model request** row during a long wait | The row appears only for main requests without a `purpose` after 10 s without any new stream chunk; auxiliary title/timeline requests are excluded. If the request just ended or a retry attempt is in its backoff delay, there is no active row. |
+| **End & retry** reports the request is no longer running | The request settled or its stream resumed and reset the idle timer before the click. Nothing was cancelled; use the new state shown in the transcript. |
 | English UI was not observed in a particular language | Locale dictionaries exist for `en`, `zh`, `ja`, `es`, `fr`, `de`, `ru`, `pt`; missing browser/OS locale falls back through DSH's locale chain. |
 
 ## Development
@@ -181,18 +231,21 @@ npm test
 npm pack --dry-run
 ```
 
-The 22 Node tests cover per-call registry isolation, call-input formatting and
+The 31 Node tests cover per-call registry isolation, call-input formatting and
 bounds, live-output correlation/bounds, signal fusion preserving upstream
-timeout/Agent cancellation, manual-stop notice context, authenticated route
-validation, Host wiring, real child-process termination, and nested PTC-style
-isolation and context attachment.
+timeout/Agent cancellation, manual-stop notice context, main model-request
+tracking and idle timing, stream pass-through and cleanup, stop-and-retry
+cancel/follow-up wiring, authenticated route validation, Host wiring, real
+child-process termination, and nested PTC-style isolation and context
+attachment.
 
 ```text
-index.js                 Host plugin: tool wrapper + authenticated routes
+index.js                 Host plugin: tool wrapper, model watch + routes
 client.js                DOM-free React dock in conversation.input.dock
 src/brake.js             per-call registry, signal fusion, stop result builder
 src/live-output.js       optional job-backed live output reader
-src/routes.js            exact Fetch handlers (status, detail, stop)
+src/model-requests.js    main llm/stream tracking with idle timestamps
+src/routes.js            exact Fetch handlers (status, detail, stop, model-retry)
 src/protocol.js          paths, codes, copy
 locale/*.json            metadata for 8 locales
 cordis.patch.yml         bundle insertion row (id: manual-brake)

@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Freno manual para llamadas a herramientas",
-    "description": "Añade un botón Finalizar a cada tarjeta de llamada a herramienta en ejecución, incluidas las subllamadas anidadas y las vistas de herramientas personalizadas. Al pulsarlo se cancela solo esa llamada, se termina el proceso que haya iniciado cuando la herramienta admite cancelación y se avisa al agente de que la llamada la finalizó manualmente el usuario. Las llamadas ya terminadas no muestran botón. La cancelación depende de que la herramienta respete su señal de aborto, por lo que una herramienta del mismo proceso que no lo haga puede tardar más en detenerse."
+    "title": "Freno manual para llamadas a herramientas y solicitudes al modelo",
+    "description": "Añade un muelle sin DOM sobre el compositor para llamadas a herramientas activas y solicitudes al modelo sin respuesta. Cada llamada despachada tiene Ver código/salida en vivo y Finalizar: cancela solo esa llamada, pide a su proceso que se detenga y notifica al agente que el usuario la terminó manualmente. Si una solicitud principal al modelo no produce salida nueva durante 10 segundos, un botón separado Finalizar y reintentar cancela el turno actual y encola un turno de reintento explícito con el historial existente. La cancelación de herramientas en el mismo proceso es cooperativa; la salida en vivo solo está disponible para bash/pwsh integrados respaldados por un Job."
   }
 }

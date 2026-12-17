@@ -1,7 +1,8 @@
 /**
  * Client half of Manual brake: a session-scoped dock above the composer that
- * lists every running tool call for the current Session and gives each call its
- * own End button.
+ * lists every running tool call with its own End button, and shows a stalled
+ * main model request with an End & retry action once its stream has been silent
+ * for ten seconds.
  *
  * DSH 0.3.0-rc.2 has no per-tool-call action slot. Rather than reading or
  * positioning against another plugin's DOM, this Client uses only the supported
@@ -22,10 +23,12 @@ window.__ModuleLoader__.load({
     const STATUS_URL = BASE + '/status'
     const STOP_URL = BASE + '/stop'
     const DETAIL_URL = BASE + '/detail'
+    const MODEL_RETRY_URL = BASE + '/model-retry'
     const POLL_MS = 250
     const DETAIL_REFRESH_MS = 700
     const FEEDBACK_MS = 4200
     const REQUEST_TIMEOUT_MS = 10000
+    const MODEL_IDLE_MS = 10000
 
     /* ------------------------------------------------------------- strings */
 
@@ -51,6 +54,16 @@ window.__ModuleLoader__.load({
         'output.unavailable': 'Live output is not available for this tool while it runs; it will appear in the tool result when the call finishes.',
         'toast.notRunning': 'This tool call is no longer running.',
         'toast.failed': 'Could not end this tool call. Please try again.',
+        'model.label': 'Model request',
+        'model.dockTitle': 'Stalled model request',
+        'model.idle': '{seconds}s silent',
+        'model.action': 'End & retry',
+        'model.retrying': 'Retrying…',
+        'model.tooltip': 'End the current model request, cancel this turn, then ask the Agent to retry from the existing conversation history.',
+        'model.aria': 'End stalled model request and ask the agent to retry',
+        'toast.modelNotRunning': 'This model request is no longer running.',
+        'toast.modelRetrying': 'Ended the stalled request. The Agent will retry from the existing history.',
+        'toast.modelFailed': 'Could not end and retry this model request. Please try again.',
       },
       zh: {
         'dock.label': '运行中的工具调用',
@@ -73,6 +86,16 @@ window.__ModuleLoader__.load({
         'output.unavailable': '该工具在运行中不提供实时输出；调用结束后会在工具结果中显示输出。',
         'toast.notRunning': '这个工具调用已不在运行。',
         'toast.failed': '无法结束此工具调用，请重试。',
+        'model.label': '模型请求',
+        'model.dockTitle': '无响应的模型请求',
+        'model.idle': '已静默 {seconds} 秒',
+        'model.action': '结束并重试',
+        'model.retrying': '正在重试…',
+        'model.tooltip': '结束当前模型请求并取消本轮，然后通知智能体基于现有对话历史重试。',
+        'model.aria': '结束无响应的模型请求并通知智能体重试',
+        'toast.modelNotRunning': '该模型请求已不在运行。',
+        'toast.modelRetrying': '已结束无响应的模型请求，智能体将基于现有历史重试。',
+        'toast.modelFailed': '无法结束并重试该模型请求，请重试。',
       },
       ja: {
         'dock.label': '実行中のツール呼び出し',
@@ -95,6 +118,16 @@ window.__ModuleLoader__.load({
         'output.unavailable': 'このツールは実行中にリアルタイム出力を提供しません。呼び出し終了後、ツール結果に出力が表示されます。',
         'toast.notRunning': 'このツール呼び出しは現在実行されていません。',
         'toast.failed': 'ツール呼び出しを終了できませんでした。もう一度お試しください。',
+        'model.label': 'モデルリクエスト',
+        'model.dockTitle': '応答のないモデルリクエスト',
+        'model.idle': '{seconds} 秒間無出力',
+        'model.action': '終了して再試行',
+        'model.retrying': '再試行中…',
+        'model.tooltip': '現在のモデルリクエストを終了してこのターンをキャンセルし、既存の会話履歴を使って再試行するようエージェントに通知します。',
+        'model.aria': '応答のないモデルリクエストを終了してエージェントに再試行を依頼',
+        'toast.modelNotRunning': 'このモデルリクエストは現在実行されていません。',
+        'toast.modelRetrying': '応答のないリクエストを終了しました。エージェントは既存の履歴から再試行します。',
+        'toast.modelFailed': 'このモデルリクエストを終了して再試行できませんでした。もう一度お試しください。',
       },
       es: {
         'dock.label': 'Llamadas a herramientas en ejecución',
@@ -117,6 +150,16 @@ window.__ModuleLoader__.load({
         'output.unavailable': 'Esta herramienta no ofrece salida en vivo mientras se ejecuta; aparecerá en el resultado de la herramienta al finalizar.',
         'toast.notRunning': 'Esta llamada a herramienta ya no está en ejecución.',
         'toast.failed': 'No se pudo finalizar esta llamada a herramienta. Inténtalo de nuevo.',
+        'model.label': 'Solicitud al modelo',
+        'model.dockTitle': 'Solicitud al modelo sin respuesta',
+        'model.idle': '{seconds} s sin salida',
+        'model.action': 'Finalizar y reintentar',
+        'model.retrying': 'Reintentando…',
+        'model.tooltip': 'Finaliza la solicitud al modelo, cancela este turno y pide al agente que reintente con el historial existente.',
+        'model.aria': 'Finalizar la solicitud al modelo sin respuesta y pedir al agente que reintente',
+        'toast.modelNotRunning': 'Esta solicitud al modelo ya no está en ejecución.',
+        'toast.modelRetrying': 'Se finalizó la solicitud sin respuesta. El agente reintentará con el historial existente.',
+        'toast.modelFailed': 'No se pudo finalizar y reintentar esta solicitud al modelo. Inténtalo de nuevo.',
       },
       fr: {
         'dock.label': "Appels d'outils en cours",
@@ -139,6 +182,16 @@ window.__ModuleLoader__.load({
         'output.unavailable': "Cet outil ne fournit pas de sortie en direct pendant son exécution ; elle apparaîtra dans le résultat de l'outil à la fin.",
         'toast.notRunning': "Cet appel d'outil n'est plus en cours d'exécution.",
         'toast.failed': "Impossible de terminer cet appel d'outil. Veuillez réessayer.",
+        'model.label': 'Requête modèle',
+        'model.dockTitle': 'Requête modèle sans réponse',
+        'model.idle': '{seconds} s sans sortie',
+        'model.action': 'Arrêter et réessayer',
+        'model.retrying': 'Nouvelle tentative…',
+        'model.tooltip': "Arrête la requête modèle en cours, annule ce tour, puis demande à l'agent de réessayer avec l'historique existant.",
+        'model.aria': "Arrêter la requête modèle sans réponse et demander à l'agent de réessayer",
+        'toast.modelNotRunning': "Cette requête modèle n'est plus en cours.",
+        'toast.modelRetrying': "La requête sans réponse a été arrêtée. L'agent va réessayer avec l'historique existant.",
+        'toast.modelFailed': "Impossible d'arrêter et de relancer cette requête modèle. Veuillez réessayer.",
       },
       de: {
         'dock.label': 'Laufende Tool-Aufrufe',
@@ -161,6 +214,16 @@ window.__ModuleLoader__.load({
         'output.unavailable': 'Dieses Tool bietet während der Ausführung keine Live-Ausgabe; sie erscheint nach Abschluss im Tool-Ergebnis.',
         'toast.notRunning': 'Dieser Tool-Aufruf wird nicht mehr ausgeführt.',
         'toast.failed': 'Der Tool-Aufruf konnte nicht beendet werden. Bitte erneut versuchen.',
+        'model.label': 'Modellanfrage',
+        'model.dockTitle': 'Nicht antwortende Modellanfrage',
+        'model.idle': '{seconds}s ohne Ausgabe',
+        'model.action': 'Beenden & erneut versuchen',
+        'model.retrying': 'Wird wiederholt…',
+        'model.tooltip': 'Beendet die laufende Modellanfrage, bricht diesen Zug ab und fordert den Agenten auf, mit dem vorhandenen Verlauf erneut zu versuchen.',
+        'model.aria': 'Nicht antwortende Modellanfrage beenden und den Agenten zum erneuten Versuch auffordern',
+        'toast.modelNotRunning': 'Diese Modellanfrage läuft nicht mehr.',
+        'toast.modelRetrying': 'Die nicht antwortende Anfrage wurde beendet. Der Agent versucht es mit dem vorhandenen Verlauf erneut.',
+        'toast.modelFailed': 'Die Modellanfrage konnte nicht beendet und erneut versucht werden. Bitte erneut versuchen.',
       },
       ru: {
         'dock.label': 'Выполняющиеся вызовы инструментов',
@@ -183,6 +246,16 @@ window.__ModuleLoader__.load({
         'output.unavailable': 'Этот инструмент не предоставляет вывод в реальном времени во время выполнения; он появится в результате инструмента после завершения.',
         'toast.notRunning': 'Этот вызов инструмента больше не выполняется.',
         'toast.failed': 'Не удалось завершить этот вызов инструмента. Повторите попытку.',
+        'model.label': 'Запрос к модели',
+        'model.dockTitle': 'Запрос к модели без ответа',
+        'model.idle': '{seconds} с без вывода',
+        'model.action': 'Завершить и повторить',
+        'model.retrying': 'Повтор…',
+        'model.tooltip': 'Завершает текущий запрос к модели, отменяет этот ход и просит агента повторить запрос с существующей историей диалога.',
+        'model.aria': 'Завершить запрос к модели без ответа и попросить агента повторить',
+        'toast.modelNotRunning': 'Этот запрос к модели больше не выполняется.',
+        'toast.modelRetrying': 'Запрос без ответа завершён. Агент повторит его с существующей историей.',
+        'toast.modelFailed': 'Не удалось завершить и повторить запрос к модели. Попробуйте ещё раз.',
       },
       pt: {
         'dock.label': 'Chamadas de ferramentas em execução',
@@ -205,6 +278,16 @@ window.__ModuleLoader__.load({
         'output.unavailable': 'Esta ferramenta não oferece saída ao vivo durante a execução; ela aparecerá no resultado da ferramenta ao finalizar.',
         'toast.notRunning': 'Esta chamada de ferramenta não está mais em execução.',
         'toast.failed': 'Não foi possível encerrar esta chamada de ferramenta. Tente novamente.',
+        'model.label': 'Pedido ao modelo',
+        'model.dockTitle': 'Pedido ao modelo sem resposta',
+        'model.idle': '{seconds}s sem saída',
+        'model.action': 'Encerrar e tentar novamente',
+        'model.retrying': 'Tentando novamente…',
+        'model.tooltip': 'Encerra o pedido ao modelo em andamento, cancela este turno e pede ao agente que tente novamente com o histórico existente.',
+        'model.aria': 'Encerrar pedido ao modelo sem resposta e pedir ao agente para tentar novamente',
+        'toast.modelNotRunning': 'Este pedido ao modelo não está mais em execução.',
+        'toast.modelRetrying': 'O pedido sem resposta foi encerrado. O agente tentará novamente com o histórico existente.',
+        'toast.modelFailed': 'Não foi possível encerrar e tentar novamente este pedido ao modelo. Tente novamente.',
       },
     }
 
@@ -244,6 +327,7 @@ window.__ModuleLoader__.load({
       '.dsh-mb-detail-note{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}',
       '.dsh-mb-detail-error{color:var(--dsw-alias-state-error-primary);font-size:12px;line-height:18px}',
       '.dsh-mb-feedback{margin-top:6px;color:var(--dsw-alias-state-error-primary);font-size:12px;line-height:18px;overflow-wrap:anywhere}',
+      '.dsh-mb-feedback-ok{color:var(--dsw-alias-label-secondary)}',
       '@media (prefers-reduced-motion:reduce){.dsh-mb-stop,.dsh-mb-view{transition:none}}',
     ].join('')
 
@@ -260,7 +344,7 @@ window.__ModuleLoader__.load({
       return data
     }
 
-    async function getActiveCalls(signal) {
+    async function getActiveStatus(signal) {
       const response = await fetch(STATUS_URL, {
         method: 'GET',
         credentials: 'include',
@@ -269,7 +353,10 @@ window.__ModuleLoader__.load({
       })
       const data = await readJson(response)
       if (data.ok !== true || !Array.isArray(data.calls)) throw new Error('Invalid status response')
-      return data.calls
+      return {
+        calls: data.calls,
+        requests: Array.isArray(data.requests) ? data.requests : [],
+      }
     }
 
     async function stopToolCall(sessionId, callId, signal) {
@@ -291,6 +378,18 @@ window.__ModuleLoader__.load({
         cache: 'no-store',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ sessionId, callId }),
+        signal,
+      })
+      return readJson(response)
+    }
+
+    async function retryStalledModelRequest(sessionId, requestId, signal) {
+      const response = await fetch(MODEL_RETRY_URL, {
+        method: 'POST',
+        credentials: 'include',
+        cache: 'no-store',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sessionId, requestId }),
         signal,
       })
       return readJson(response)
@@ -327,6 +426,24 @@ window.__ModuleLoader__.load({
         return { available: true, text: raw.text, truncated: raw.truncated === true }
       }
       return { available: false, text: '', truncated: false }
+    }
+
+    function normalizeRequests(raw) {
+      const requests = []
+      for (const value of raw) {
+        if (value === null || typeof value !== 'object') continue
+        if (typeof value.id !== 'string' || value.id === '') continue
+        if (typeof value.sessionId !== 'string' || value.sessionId === '') continue
+        const idle = typeof value.idleMs === 'number' && Number.isFinite(value.idleMs) ? value.idleMs : 0
+        requests.push({
+          id: value.id,
+          sessionId: value.sessionId,
+          provider: typeof value.provider === 'string' ? value.provider : '',
+          model: typeof value.model === 'string' ? value.model : '',
+          idleMs: Math.max(0, idle),
+        })
+      }
+      return requests
     }
 
     /* ----------------------------------------------------------- component */
@@ -379,15 +496,21 @@ window.__ModuleLoader__.load({
       const [detailLoading, setDetailLoading] = useState({})
       const [detailErrors, setDetailErrors] = useState({})
       const [feedback, setFeedback] = useState(null)
+      const [feedbackTone, setFeedbackTone] = useState('error')
+      const [requests, setRequests] = useState([])
+      const [modelBusyId, setModelBusyId] = useState(null)
       const mountedRef = useRef(true)
       const busyRef = useRef(new Set())
       const stopControllersRef = useRef(new Set())
+      const modelControllersRef = useRef(new Set())
+      const modelBusyRef = useRef(null)
       const detailPendingRef = useRef(new Set())
       const detailControllersRef = useRef(new Set())
       const feedbackTimerRef = useRef(null)
 
-      function showFeedback(message) {
+      function showFeedback(message, tone = 'error') {
         if (feedbackTimerRef.current !== null) clearTimeout(feedbackTimerRef.current)
+        setFeedbackTone(tone)
         setFeedback(message)
         feedbackTimerRef.current = setTimeout(() => {
           feedbackTimerRef.current = null
@@ -401,6 +524,8 @@ window.__ModuleLoader__.load({
           mountedRef.current = false
           for (const controller of stopControllersRef.current) controller.abort()
           stopControllersRef.current.clear()
+          for (const controller of modelControllersRef.current) controller.abort()
+          modelControllersRef.current.clear()
           for (const controller of detailControllersRef.current) controller.abort()
           detailControllersRef.current.clear()
           if (feedbackTimerRef.current !== null) clearTimeout(feedbackTimerRef.current)
@@ -414,13 +539,20 @@ window.__ModuleLoader__.load({
         let disposed = false
         let pollRunning = false
         let pollAbort = null
-        let lastSerialized = '[]'
+        let lastCalls = '[]'
+        let lastRequests = '[]'
         const ownerSessionId = typeof sessionId === 'string' ? sessionId : ''
         const applyCalls = (next) => {
           const serialized = JSON.stringify(next)
-          if (serialized === lastSerialized) return
-          lastSerialized = serialized
+          if (serialized === lastCalls) return
+          lastCalls = serialized
           setCalls(next)
+        }
+        const applyRequests = (next) => {
+          const serialized = JSON.stringify(next)
+          if (serialized === lastRequests) return
+          lastRequests = serialized
+          setRequests(next)
         }
         const refresh = async () => {
           if (disposed || pollRunning) return
@@ -428,10 +560,12 @@ window.__ModuleLoader__.load({
           const controller = new AbortController()
           pollAbort = controller
           try {
-            const raw = await getActiveCalls(controller.signal)
+            const raw = await getActiveStatus(controller.signal)
             if (disposed) return
-            const own = normalizeCalls(raw).filter(call => call.sessionId === ownerSessionId)
+            const own = normalizeCalls(raw.calls).filter(call => call.sessionId === ownerSessionId)
             applyCalls(own)
+            const ownRequests = normalizeRequests(raw.requests).filter(request => request.sessionId === ownerSessionId)
+            applyRequests(ownRequests)
           } catch (error) {
             // Transient status failure: keep the confirmed controls visible.
           } finally {
@@ -487,6 +621,43 @@ window.__ModuleLoader__.load({
               delete next[key]
               return next
             })
+          }
+        })
+      }
+
+      const retryModel = (request) => {
+        if (modelBusyRef.current !== null) return
+        modelBusyRef.current = request.id
+        setModelBusyId(request.id)
+        const controller = new AbortController()
+        modelControllersRef.current.add(controller)
+        const timeoutId = setTimeout(() => {
+          const error = new Error('Model retry request timed out')
+          error.name = 'TimeoutError'
+          controller.abort(error)
+        }, REQUEST_TIMEOUT_MS)
+        retryStalledModelRequest(request.sessionId, request.id, controller.signal).then((result) => {
+          if (!mountedRef.current) return
+          if (result?.ok === true) {
+            setRequests(previous => previous.filter(item => item.id !== request.id))
+            showFeedback(t('toast.modelRetrying'), 'ok')
+            return
+          }
+          if (result?.error === 'not_running') {
+            setRequests(previous => previous.filter(item => item.id !== request.id))
+            showFeedback(t('toast.modelNotRunning'))
+            return
+          }
+          showFeedback(t('toast.modelFailed'))
+        }, (error) => {
+          if (!mountedRef.current || error?.name === 'AbortError') return
+          showFeedback(t('toast.modelFailed'))
+        }).finally(() => {
+          clearTimeout(timeoutId)
+          modelControllersRef.current.delete(controller)
+          if (modelBusyRef.current === request.id) {
+            modelBusyRef.current = null
+            if (mountedRef.current) setModelBusyId(null)
           }
         })
       }
@@ -571,7 +742,8 @@ window.__ModuleLoader__.load({
         return () => clearInterval(timer)
       }, [calls, viewKeys])
 
-      if (calls.length === 0 && feedback === null) return null
+      const stalledRequests = requests.filter(request => request.idleMs >= MODEL_IDLE_MS)
+      if (calls.length === 0 && stalledRequests.length === 0 && feedback === null) return null
 
       const itemNodes = calls.map(call => {
         const key = callKey(call)
@@ -667,13 +839,53 @@ window.__ModuleLoader__.load({
         ])
       })
 
+      const modelNodes = stalledRequests.map(request => {
+        const seconds = Math.max(1, Math.floor(request.idleMs / 1000))
+        const idleLabel = t('model.idle', { seconds })
+        const identity = [request.provider, request.model].filter(part => part !== '').join(' / ')
+        const identityLabel = identity === '' ? t('model.label') : identity
+        const busy = modelBusyId === request.id
+        const disabled = modelBusyId !== null
+        const label = busy ? t('model.retrying') : t('model.action')
+        const tooltip = (busy ? t('model.retrying') : t('model.tooltip'))
+          + ' · ' + identityLabel + ' · ' + idleLabel
+        return h('div', { key: 'model:' + request.id, className: 'dsh-mb-entry' }, [
+          h('div', {
+            key: 'row',
+            className: 'dsh-mb-item dsh-mb-model-row',
+            'data-manual-brake-model': request.id,
+            'data-manual-brake-idle': String(seconds),
+          }, [
+            h('span', { key: 'label', className: 'dsh-mb-tool' }, t('model.label')),
+            h('span', { key: 'model', className: 'dsh-mb-summary', title: identityLabel }, identityLabel),
+            h('span', { key: 'idle', className: 'dsh-mb-tag', title: idleLabel }, idleLabel),
+            h('button', {
+              key: 'retry',
+              type: 'button',
+              className: 'dsh-mb-stop',
+              disabled,
+              title: tooltip,
+              'aria-label': t('model.aria') + ': ' + identityLabel + ' · ' + idleLabel,
+              'aria-busy': busy ? 'true' : undefined,
+              'data-manual-brake-model-state': busy ? 'retrying' : 'ready',
+              onClick: () => retryModel(request),
+            }, [h(StopIcon, { key: 'icon' }), h('span', { key: 'label' }, label)]),
+          ]),
+        ])
+      })
+
+      const allNodes = itemNodes.concat(modelNodes)
+      const modelOnly = calls.length === 0 && stalledRequests.length > 0
+      const dockTitle = modelOnly ? t('model.dockTitle') : t('dock.title')
+      const dockLabel = modelOnly ? t('model.dockTitle') : t('dock.label')
+
       return h(React.Fragment, null,
         h('style', { key: 'style' }, CSS),
         h('div', {
           key: 'dock',
           className: 'dsh-mb-dock',
           role: 'group',
-          'aria-label': t('dock.label'),
+          'aria-label': dockLabel,
           'data-manual-brake-dock': '',
         }, [
           h('div', { key: 'head', className: 'dsh-mb-head' }, [
@@ -691,17 +903,22 @@ window.__ModuleLoader__.load({
                 }),
                 h('rect', { key: 'core', x: 5, y: 5, width: 6, height: 6, rx: 1.5, fill: 'currentColor' }),
               ])),
-            h('span', { key: 'title', className: 'dsh-mb-title' }, t('dock.title')),
+            h('span', { key: 'title', className: 'dsh-mb-title' }, dockTitle),
             calls.length === 0
               ? null
               : h('span', { key: 'count', className: 'dsh-mb-count' }, t('dock.count', { count: calls.length })),
           ]),
-          itemNodes.length === 0
+          allNodes.length === 0
             ? null
-            : h('div', { key: 'items', className: 'dsh-mb-items' }, itemNodes),
+            : h('div', { key: 'items', className: 'dsh-mb-items' }, allNodes),
           feedback === null
             ? null
-            : h('div', { key: 'feedback', className: 'dsh-mb-feedback', role: 'alert', 'aria-live': 'assertive' }, feedback),
+            : h('div', {
+              key: 'feedback',
+              className: 'dsh-mb-feedback' + (feedbackTone === 'ok' ? ' dsh-mb-feedback-ok' : ''),
+              role: feedbackTone === 'ok' ? 'status' : 'alert',
+              'aria-live': feedbackTone === 'ok' ? 'polite' : 'assertive',
+            }, feedback),
         ]))
     }
 

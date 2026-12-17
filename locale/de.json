@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Manuelle Bremse für Tool-Aufrufe",
-    "description": "Fügt jeder laufenden Tool-Aufrufkarte eine Schaltfläche Beenden hinzu, einschließlich verschachtelter Unteraufrufe und benutzerdefinierter Tool-Ansichten. Ein Klick bricht nur diesen Aufruf ab, beendet einen von ihm gestarteten Prozess, wenn das Tool die Abbrechung unterstützt, und teilt dem Agenten mit, dass der Aufruf vom Benutzer manuell beendet wurde. Bereits abgeschlossene Aufrufe zeigen keine Schaltfläche. Die Abbrechung hängt davon ab, dass das Tool sein Abbruchsignal beachtet; ein nicht kooperierendes Tool im selben Prozess benötigt daher möglicherweise länger zum Beenden."
+    "title": "Manuelle Bremse für Tool-Aufrufe und Modellanfragen",
+    "description": "Fügt ein DOM-freies Dock über dem Eingabefeld für aktive Tool-Aufrufe und nicht antwortende Modellanfragen hinzu. Jeder gestartete Aufruf hat Code/Live-Ausgabe anzeigen und Beenden: Er bricht nur diesen Aufruf ab, fordert seinen Prozess zum Stoppen auf und meldet dem Agenten, dass der Benutzer den Aufruf manuell beendet hat. Wenn eine Haupt-Modellanfrage 10 Sekunden lang keine neue Ausgabe liefert, bricht eine separate Schaltfläche Beenden & erneut versuchen den aktuellen Zug ab und reiht mit dem vorhandenen Verlauf einen ausdrücklichen Wiederholungszug ein. Die Abbruchbehandlung von Tools im selben Prozess ist kooperativ; Live-Ausgabe gibt es nur für Job-gestützte integrierte bash/pwsh."
   }
 }

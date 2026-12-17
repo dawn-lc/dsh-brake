@@ -23,15 +23,22 @@ reasonable best-effort window; this is a volunteer-maintained project.
   Unauthenticated or non-owner requests are rejected before the handlers run.
 - `/status` returns active call metadata for the current Host.
   `/detail` returns code/input and available live output for one active call.
-  `/stop` aborts one call's per-call signal. All three validate a bounded
-  `sessionId` + `callId` pair.
+  `/stop` aborts one call's per-call signal. `/model-retry` matches one active
+  main model request by `sessionId` + `requestId`, then cancels its Agent turn
+  and queues the retry follow-up. The call routes validate a bounded
+  `sessionId` + `callId`; the model route validates a bounded
+  `sessionId` + `requestId`.
 - The plugin makes no external network requests and stores no credentials,
   configuration or session data on disk. Active-call records exist only in the
   Host process while calls run.
 - The controls are user-only UI. No model-callable tool is registered for
-  stopping other tool calls.
+  stopping other tool calls or retrying model requests.
 - Cancellation is cooperative for same-process tools. The Agent turn's caller
-  signal is not aborted by this plugin.
+  signal is not aborted by the tool-call stop path. Model **End & retry**
+  intentionally calls the public `Agent.cancel({ kind: 'user' }, { keepInbox:
+  true })` on the selected live Session's running Agent, then queues a visible
+  retry user message; it can only be triggered by the owner-authenticated UI
+  and cannot target an idle, foreign or missing Agent.
 
 ## Out of scope
 

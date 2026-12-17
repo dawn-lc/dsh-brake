@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Frein manuel pour les appels d'outils",
-    "description": "Ajoute un bouton Terminer à chaque carte d'appel d'outil en cours, y compris les sous-appels imbriqués et les vues d'outils personnalisées. Un clic annule uniquement cet appel, arrête le processus qu'il a lancé lorsque l'outil prend en charge l'annulation, et informe l'agent que l'appel a été terminé manuellement par l'utilisateur. Les appels déjà terminés n'affichent aucun bouton. L'annulation dépend du respect du signal d'abandon par l'outil ; un outil en cours de processus qui l'ignore peut donc mettre plus de temps à s'arrêter."
+    "title": "Frein manuel pour les appels d'outils et les requêtes modèle",
+    "description": "Ajoute un dock sans DOM au-dessus du compositeur pour les appels d'outils actifs et les requêtes modèle sans réponse. Chaque appel distribué dispose de Voir le code/sortie en direct et Arrêter : il annule uniquement cet appel, demande à son processus de s'arrêter et informe l'agent que l'utilisateur l'a arrêté manuellement. Quand une requête modèle principale ne produit aucune nouvelle sortie pendant 10 secondes, un bouton distinct Arrêter et réessayer annule le tour courant et met en file un tour de nouvelle tentative explicite avec l'historique existant. L'arrêt des outils dans le même processus est coopératif ; la sortie en direct n'est disponible que pour les outils bash/pwsh intégrés basés sur un Job."
   }
 }

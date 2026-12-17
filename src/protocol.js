@@ -11,6 +11,7 @@ export const ROUTE_BASE = '/api/local/dsh-manual-brake'
 export const STATUS_PATH = `${ROUTE_BASE}/status`
 export const STOP_PATH = `${ROUTE_BASE}/stop`
 export const DETAIL_PATH = `${ROUTE_BASE}/detail`
+export const MODEL_RETRY_PATH = `${ROUTE_BASE}/model-retry`
 
 /** Durable structured identity of a manually ended tool call. */
 export const STOP_ERROR_NAME = 'ManualBrakeStopError'
@@ -18,6 +19,9 @@ export const STOP_ERROR_CODE = 'USER_MANUAL_STOP'
 
 /** Producer identity for the next-step notice attached to the stopped result. */
 export const NOTICE_SOURCE_KIND = 'manual-brake'
+
+/** Model-visible user message that starts the retry turn after a stalled model request is ended. */
+export const MODEL_RETRY_TEXT = 'The previous model request was manually ended by the user because it had not produced any output for a long time. The user asked you to retry it. Retry the model request now using the existing conversation history.'
 
 /** Upper bound for the opaque Session and call identifiers accepted over HTTP. */
 export const MAX_IDENTIFIER_LENGTH = 512

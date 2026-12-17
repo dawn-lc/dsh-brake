@@ -1,15 +1,17 @@
 # Verification record
 
-Verified on the installed Desktop profile, DSH `0.3.0-rc.2`, 2026-12-15
-(Asia/Shanghai). Temporary `.scratch/` test markers were used for the live runs
-and removed after the values below were recorded.
+Initial tool-call verification: installed Desktop profile, DSH `0.3.0-rc.2`,
+2026-12-15 (Asia/Shanghai). Temporary `.scratch/` test markers were used for
+the live runs and removed after the values below were recorded. The `1.1.0`
+model-request feature was added on 2026-12-17 against DSH `0.3.0-rc.3`; its
+verification status is recorded separately below.
 
 ## Automated checks
 
 ```text
 npm test
-ℹ tests 22
-ℹ pass 22
+ℹ tests 31
+ℹ pass 31
 ℹ fail 0
 ```
 
@@ -18,7 +20,9 @@ input formatting and bounds, live-output correlation and bounds, signal fusion
 preserving upstream timeout/Agent cancellation, bounded notice context,
 owner-only route validation, Host plugin wiring, a real spawned child process
 killed through the wrapper, nested PTC-style isolation with attached notice
-context, and the `/detail` route.
+context, the `/detail` route, model-request tracking/idle timing, stream
+pass-through and cleanup, retry route validation, and Host cancel/follow-up
+wiring.
 
 `npm pack --dry-run` is used before publishing to confirm the package contains
 the runtime files, locale JSON, icon, docs, README files and license, but not
@@ -104,10 +108,31 @@ final checks.
   call id and summary so parallel calls are distinguishable.
 - Stop and detail requests have a 10 s timeout. Stop requests use per-row busy
   state and transient status-poll failures keep the last confirmed rows.
-- `status`, `detail` and `stop` are owner-only under the shared connection's
+- `status`, `detail`, `stop` and `model-retry` are owner-only under the shared connection's
   exact Fetch carrier; unauthenticated requests return `401`.
 - Preparing, approval-waiting, settled and historical calls are not listed as
   active; a stale stop returns `not_running` and shows inline feedback.
+
+## 1.1.0 model-request End & retry
+
+- On DSH `0.3.0-rc.3`, the workspace bundle installed as `dsh-manual-brake@1.1.0`.
+  `plugin_manager list_plugins` showed `include:manual-brake` with
+  `enabled: true, fiberPhase: "active"`; live `cordis_inspect` showed
+  `manual-brake.active-calls` in `conversation.input.dock` with `active: true`.
+- The main-request observer and retry Host path are covered by Node tests and
+  the fake-Host integration test: only unpurposed requests with a `sessionId`
+  are tracked; chunks reset idle time; completion, error and early return clean
+  up; `/status` reports `requests`; `/model-retry` validates both identifiers,
+  calls `Agent.cancel({ kind: 'user' }, { keepInbox: true })`, calls
+  `Agent.followup()` with a `manual-brake` user message containing the retry
+  instruction, and refuses idle/foreign/missing Agents with `409` without
+  calling either method.
+- **Not yet live-verified:** a real upstream model stream that stays silent for
+  ten seconds, a click on the new model-request row, and the resulting new
+  retry turn have not been exercised end-to-end. The Client row and API shape
+  are implemented, and metadata/locales/static checks pass, but the rendered
+  model-request row and real adapter abort timing remain to be confirmed on a
+  real stall. Do not treat this feature as live-proven until that is done.
 
 ## Remaining limits
 
@@ -123,5 +148,10 @@ final checks.
 - A live click on a nested subcall was not separately performed; nested rows
   and Host isolation/context forwarding are covered by tests and the runtime's
   documented PTC behavior.
+- End & retry is turn-level: it uses `Agent.cancel` and queues a new visible
+  follow-up user turn. It is not a transparent same-step retry and does not
+  produce `ManualBrakeStopError`. Auxiliary requests (`purpose` present) and
+  requests in retry backoff are not listed. The 10-second idle threshold is a
+  Client constant.
 - English-locale UI was not visually toggled; all eight locale dictionaries and
   metadata files were parsed and validated.

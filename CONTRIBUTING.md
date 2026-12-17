@@ -34,11 +34,20 @@ npm pack --dry-run
 5. **Be accurate about limits.** Live output is only read from job-backed
    built-in shell calls. Do not claim streaming output for tools that do not
    expose it; cancellation of in-process tools is cooperative.
+6. **Keep model retry turn-level and explicit.** Track only ordinary Agent-step
+   `llm/stream` requests (no `purpose`, with `sessionId`). Do not emulate a
+   request-scoped abort signal or hide the retry message: the supported path is
+   `Agent.cancel({ kind: 'user' }, { keepInbox: true })` followed by
+   `Agent.followup()` with the user-visible retry instruction. Preserve
+   pass-through for auxiliary streams and clean up on error/early return.
 
 ## Pull requests
 
 - Keep changes focused and update tests for behavior changes.
 - Run `npm test` and `npm pack --dry-run`; include the results in the PR.
+- Cover new routes and model/stream behavior with both route tests and a fake
+  Host wiring test. Do not label a stalled-stream path live-verified until a
+  real stall has been exercised end-to-end.
 - Update `CHANGELOG.md` under `Unreleased` for user-visible changes.
 - Update README (both languages) when usage, limits, metadata or install steps
   change.

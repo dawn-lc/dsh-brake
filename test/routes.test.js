@@ -1,11 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRouteHandlers } from '../src/routes.js'
-import { DETAIL_PATH, STATUS_PATH, STOP_PATH } from '../src/protocol.js'
+import { DETAIL_PATH, MODEL_RETRY_PATH, STATUS_PATH, STOP_PATH } from '../src/protocol.js'
 
-function fixture(result) {
+function fixture(result, options = {}) {
   const calls = []
   const detailCalls = []
+  const retryCalls = []
   const registry = {
     snapshot: () => [{ sessionId: 's', callId: 'c', toolName: 'bash', state: 'running', stopping: false }],
     requestStop: (request) => {
@@ -32,20 +33,28 @@ function fixture(result) {
       }
     },
   }
-  const handlers = createRouteHandlers(registry)
+  const handlers = createRouteHandlers(registry, {
+    ...options,
+    retryModelRequest: options.retryModelRequest ?? ((request) => {
+      retryCalls.push(request)
+      return { ok: true, sessionId: request.sessionId, requestId: request.requestId, state: 'retrying' }
+    }),
+  })
   const byPath = new Map(handlers.routes.map(route => [route.path, route]))
-  return { handlers, byPath, calls, detailCalls }
+  return { handlers, byPath, calls, detailCalls, retryCalls }
 }
 
 test('routes expose only the intended paths and methods', () => {
   const { byPath } = fixture()
-  assert.deepEqual([...byPath.keys()], [STATUS_PATH, STOP_PATH, DETAIL_PATH])
+  assert.deepEqual([...byPath.keys()], [STATUS_PATH, STOP_PATH, DETAIL_PATH, MODEL_RETRY_PATH])
   assert.deepEqual(byPath.get(STATUS_PATH).methods, ['GET'])
   assert.deepEqual(byPath.get(STOP_PATH).methods, ['POST'])
   assert.deepEqual(byPath.get(DETAIL_PATH).methods, ['POST'])
+  assert.deepEqual(byPath.get(MODEL_RETRY_PATH).methods, ['POST'])
   assert.equal(byPath.get(STATUS_PATH).requestBody, 'buffered')
   assert.equal(byPath.get(STOP_PATH).requestBody, 'buffered')
   assert.equal(byPath.get(DETAIL_PATH).requestBody, 'buffered')
+  assert.equal(byPath.get(MODEL_RETRY_PATH).requestBody, 'buffered')
 })
 
 test('status returns the live registry snapshot without caching', async () => {
@@ -56,10 +65,19 @@ test('status returns the live registry snapshot without caching', async () => {
   assert.deepEqual(await response.json(), {
     ok: true,
     calls: [{ sessionId: 's', callId: 'c', toolName: 'bash', state: 'running', stopping: false }],
+    requests: [],
   })
   const post = await byPath.get(STATUS_PATH).fetch(new Request('http://local' + STATUS_PATH, { method: 'POST' }))
   assert.equal(post.status, 405)
   assert.equal(post.headers.get('allow'), 'GET')
+})
+
+test('status includes active main model requests with their idle times', async () => {
+  const requests = [{ id: 'request-1', sessionId: 's', provider: 'p', model: 'm', idleMs: 12000 }]
+  const { byPath } = fixture(undefined, { modelRequests: { snapshot: () => requests } })
+  const response = await byPath.get(STATUS_PATH).fetch(new Request('http://local' + STATUS_PATH))
+  assert.equal(response.status, 200)
+  assert.deepEqual((await response.json()).requests, requests)
 })
 
 test('stop validates its JSON body before reaching the registry', async () => {
@@ -140,4 +158,65 @@ test('detail returns the active call input on demand after validating its body',
   }
   assert.equal(detailCalls.length, 1)
   assert.equal((await route.fetch(new Request('http://local' + DETAIL_PATH, { method: 'GET' }))).status, 405)
+})
+
+test('model retry validates its body and forwards only sessionId and requestId', async () => {
+  const { byPath, retryCalls } = fixture()
+  const route = byPath.get(MODEL_RETRY_PATH)
+  const ok = await route.fetch(new Request('http://local' + MODEL_RETRY_PATH, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ sessionId: 's', requestId: 'request-1', extra: 'ignored' }),
+  }))
+  assert.equal(ok.status, 200)
+  assert.deepEqual(retryCalls, [{ sessionId: 's', requestId: 'request-1' }])
+  assert.deepEqual(await ok.json(), {
+    ok: true,
+    sessionId: 's',
+    requestId: 'request-1',
+    state: 'retrying',
+  })
+
+  for (const body of ['not json', 'null', '[]', '{"sessionId":"s"}', '{"sessionId":"","requestId":"r"}', '{"sessionId":42,"requestId":"r"}']) {
+    const response = await route.fetch(new Request('http://local' + MODEL_RETRY_PATH, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body,
+    }))
+    assert.equal(response.status, 400)
+    assert.equal((await response.json()).ok, false)
+  }
+  assert.equal(retryCalls.length, 1)
+  assert.equal((await route.fetch(new Request('http://local' + MODEL_RETRY_PATH, { method: 'GET' }))).status, 405)
+
+  const handlers = createRouteHandlers({
+    snapshot: () => [],
+    requestStop: () => ({}),
+    detail: () => ({}),
+  }, {
+    retryModelRequest: () => ({ ok: false, error: 'not_running', message: 'gone' }),
+  })
+  const missing = await handlers.handleModelRetry(new Request('http://local' + MODEL_RETRY_PATH, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ sessionId: 's', requestId: 'r' }),
+  }))
+  assert.equal(missing.status, 409)
+  assert.deepEqual(await missing.json(), { ok: false, error: 'not_running', message: 'gone' })
+})
+
+test('model retry reports unavailable controls without inventing a request', async () => {
+  const registry = {
+    snapshot: () => [],
+    requestStop: () => ({}),
+    detail: () => ({}),
+  }
+  const handlers = createRouteHandlers(registry)
+  const response = await handlers.handleModelRetry(new Request('http://local' + MODEL_RETRY_PATH, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ sessionId: 's', requestId: 'r' }),
+  }))
+  assert.equal(response.status, 503)
+  assert.equal((await response.json()).error, 'unavailable')
 })
