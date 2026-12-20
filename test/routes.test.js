@@ -124,7 +124,94 @@ test('stop forwards only sessionId and callId and reports conflicts with 409', a
   }))
   assert.equal(missing.status, 409)
   assert.deepEqual(await missing.json(), { ok: false, error: 'not_running', message: 'gone' })
+
+  const upstream = fixture({ ok: false, error: 'already_cancelling', message: 'already cancelling' })
+  const already = await upstream.byPath.get(STOP_PATH).fetch(new Request('http://local' + STOP_PATH, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ sessionId: 's', callId: 'c' }),
+  }))
+  assert.equal(already.status, 409)
+  assert.deepEqual(await already.json(), { ok: false, error: 'already_cancelling', message: 'already cancelling' })
   assert.equal((await conflict.byPath.get(STOP_PATH).fetch(new Request('http://local' + STOP_PATH, { method: 'GET' }))).status, 405)
+})
+
+test('stop forwards explicit valid intent and a trimmed note only when supplied', async () => {
+  const explicit = fixture()
+  const ok = await explicit.byPath.get(STOP_PATH).fetch(new Request('http://local' + STOP_PATH, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      sessionId: 's',
+      callId: 'c',
+      intent: 'stop-and-retry',
+      note: '  命令卡住了\n第二行  ',
+      extra: 'ignored',
+    }),
+  }))
+  assert.equal(ok.status, 200)
+  assert.deepEqual(explicit.calls, [{
+    sessionId: 's',
+    callId: 'c',
+    intent: 'stop-and-retry',
+    note: '命令卡住了\n第二行',
+  }])
+
+  const noteOnly = fixture()
+  const noteResponse = await noteOnly.byPath.get(STOP_PATH).fetch(new Request('http://local' + STOP_PATH, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ sessionId: 's', callId: 'c', note: '  just a note  ' }),
+  }))
+  assert.equal(noteResponse.status, 200)
+  assert.deepEqual(noteOnly.calls, [{ sessionId: 's', callId: 'c', note: 'just a note' }])
+
+  const blank = fixture()
+  const blankResponse = await blank.byPath.get(STOP_PATH).fetch(new Request('http://local' + STOP_PATH, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ sessionId: 's', callId: 'c', intent: 'stop', note: '   \n' }),
+  }))
+  assert.equal(blankResponse.status, 200)
+  assert.deepEqual(blank.calls, [{ sessionId: 's', callId: 'c', intent: 'stop' }])
+})
+
+test('stop rejects invalid intent or note before reaching the registry', async () => {
+  const { byPath, calls } = fixture()
+  const route = byPath.get(STOP_PATH)
+  const invalid = [
+    { intent: '' },
+    { intent: 'retry' },
+    { intent: 'stop_and_retry' },
+    { intent: null },
+    { intent: 1 },
+    { intent: {} },
+    { note: null },
+    { note: 42 },
+    { note: ['x'] },
+    { note: 'x'.repeat(281) },
+  ]
+  for (const extra of invalid) {
+    const response = await route.fetch(new Request('http://local' + STOP_PATH, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionId: 's', callId: 'c', ...extra }),
+    }))
+    assert.equal(response.status, 400)
+    const body = await response.json()
+    assert.equal(body.ok, false)
+    assert.equal(body.error, 'invalid_request')
+    assert.equal(typeof body.message, 'string')
+  }
+  assert.equal(calls.length, 0)
+  const atLimit = await route.fetch(new Request('http://local' + STOP_PATH, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ sessionId: 's', callId: 'c', note: 'x'.repeat(280) }),
+  }))
+  assert.equal(atLimit.status, 200)
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].note.length, 280)
 })
 
 test('detail returns the active call input on demand after validating its body', async () => {

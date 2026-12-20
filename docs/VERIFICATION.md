@@ -3,15 +3,18 @@
 Initial tool-call verification: installed Desktop profile, DSH `0.3.0-rc.2`,
 2026-12-15 (Asia/Shanghai). Temporary `.scratch/` test markers were used for
 the live runs and removed after the values below were recorded. The `1.1.0`
-model-request feature was added on 2026-12-17 against DSH `0.3.0-rc.3`; its
-verification status is recorded separately below.
+model-request feature was added on 2026-12-17 against DSH `0.3.0-rc.3`; the
+`1.2.0` cancellation-notice/options work was done on 2026-12-21 against the
+installed DSH `0.3.0-rc.4`. Verification sections below identify which version
+was exercised; live-click evidence recorded under older versions predates the
+`1.2.0` wording and first-abort changes.
 
 ## Automated checks
 
 ```text
 npm test
-ℹ tests 31
-ℹ pass 31
+ℹ tests 47
+ℹ pass 47
 ℹ fail 0
 ```
 
@@ -22,7 +25,9 @@ owner-only route validation, Host plugin wiring, a real spawned child process
 killed through the wrapper, nested PTC-style isolation with attached notice
 context, the `/detail` route, model-request tracking/idle timing, stream
 pass-through and cleanup, retry route validation, and Host cancel/follow-up
-wiring.
+wiring, first-abort attribution and listener cleanup, factual cancellation
+copy, explicit intent/note validation and rendering, and the client
+locale/DOM-free contract.
 
 `npm pack --dry-run` is used before publishing to confirm the package contains
 the runtime files, locale JSON, icon, docs, README files and license, but not
@@ -101,8 +106,10 @@ final checks.
 
 ## Other reviewed behavior
 
-- Agent-facing copy says the abort signal fired and any process was *asked* to
-  stop, not that termination is guaranteed for non-cooperative tools.
+- Historical 1.0.0/1.1.0 live runs used the earlier manual-stop wording. The
+  `1.2.0` default copy instead states that the user requested a stop, that the
+  per-call signal fired, that the plugin finalized the result, and that cleanup
+  is not confirmed. It no longer claims termination or forbids retry.
 - Each button's accessible name includes the wire tool, full call id,
   nested/root distinction and argument summary; the tooltip includes the full
   call id and summary so parallel calls are distinguishable.
@@ -112,6 +119,43 @@ final checks.
   exact Fetch carrier; unauthenticated requests return `401`.
 - Preparing, approval-waiting, settled and historical calls are not listed as
   active; a stale stop returns `not_running` and shows inline feedback.
+
+## 1.2.0 cancellation notice, first-abort, and explicit options
+
+- Implementation follows `docs/CANCELLATION-NOTICE.md` stages 1 and 2. The
+  structured error identity remains `ManualBrakeStopError` /
+  `USER_MANUAL_STOP`; stage 3 (unifying with DSH `ABORTED`) was intentionally
+  not done.
+- `npm test`: **47 passed, 0 failed**. New coverage: default factual tool
+  result/notice text (no motive inference, no unconditional "do not retry");
+  explicit `stop-and-retry` / `do-not-retry` rendering; JSON-quoted
+  `userNote` with whitespace trim, newline/quote escaping and 280/281-char
+  boundary; strict route validation of intent/note; `AbortError` name with
+  `reason.stopRequest`; registry upstream-already-aborted and upstream-before-
+  stop races returning `already_cancelling`; manual-first attribution
+  unaffected by a later upstream abort; manual-first finalization when the
+  body throws; upstream removal on `finish`/`dispose`; PTC nested context
+  carrying explicit intent/note; and the client contract with all eight locale
+  dictionaries, new option controls, no DOM access, and no stale default
+  payload fields.
+- `MODEL_RETRY_TEXT` now states the host-observed long silence as a fact
+  before the user's explicit retry request. Existing live-click evidence for
+  the model row (1.1.0, DSH `0.3.0-rc.3`) used the earlier wording; the
+  cancel/follow-up mechanics are unchanged and covered by tests.
+- On 2026-12-21 against installed DSH Desktop/Runtime `0.3.0-rc.4`, the
+  workspace bundle was linked into the Desktop profile as
+  `dsh-manual-brake@1.2.0` (`pnpm` reported `+ dsh-manual-brake 1.2.0 <-
+  D:\code\dsh-manual-brake`). `plugin_manager list_plugins` showed the row
+  `{entryId: "include:manual-brake", moduleName: "dsh-manual-brake", enabled:
+  true, fiberPhase: "active", patchId: "manual-brake"}`. Live
+  `cordis_inspect` of `conversation.input.dock` showed
+  `{id: "manual-brake.active-calls", order: 40, priority: 0, active: true}`.
+  The profile dependency was `link:D:/code/dsh-manual-brake`, and the linked
+  `package.json` reported version `1.2.0`. A new real UI click of the **Options**
+  controls and a new live upstream-vs-manual race on `1.2.0` have **not** been
+  performed by the user yet; those paths are covered by automated tests and
+  static contract checks only. Do not describe the new options panel as
+  visually verified until a real DSH run/screenshot confirms it.
 
 ## 1.1.0 model-request End & retry
 
@@ -137,7 +181,8 @@ final checks.
     14170 with `reason: { kind: "aborted", reason: { kind: "user" } }`;
   - `turn/start` seq 14171 and `user/message` seq 14174 at
     `02:20:25.725Z` with the `source.kind = "manual-brake"` retry instruction
-    (`The previous model request was manually ended ...`);
+    (`The previous model request was manually ended ...`; this is the 1.1.0
+    wording, refined in 1.2.0 to state the idle fact before the retry ask);
   - the Agent resumed at seq 14176 `02:20:36.326Z` with
     “继续。先把新构建部署并拿到「菜单关着」的布局基线…” and continued with
     new `run_code` calls (seq 14177 onward).

@@ -10,13 +10,14 @@ main model request and ask the Agent to retry it.
 
 A session-scoped **Running tool calls** dock appears directly above the message
 composer while tools are executing. Every call has its own row with **View
-code** and **End** buttons.
+code**, **Options**, and **End** buttons.
 
 - **View code** fetches the call's current code/command on demand, shows it in
   a read-only panel with the full input JSON fallback for non-code tools, and
   refreshes **Live output** while the panel is open.
-- **End** cancels only the clicked call, asks its process to stop, and tells
-  the Agent that the user manually ended that call.
+- **End** stops only the clicked call and sends a neutral, factual notice by
+  default. **Options** can explicitly send a follow-up request (retry or do not
+  retry) and an optional quoted note.
 - **Stalled model requests**: when a main model request has produced no new
   output for 10 seconds, the dock shows a **Model request** row with its
   provider/model, silent seconds and an **End & retry** button. That action
@@ -76,17 +77,24 @@ No additional npm packages are installed at runtime.
    - **Live output** shows job-backed shell output and refreshes about every
      0.7 s while the panel is open;
    - Click **Hide code** to collapse the panel.
-4. Click **End** to stop that call. The button changes to
+4. **End** stops the call with a neutral, factual notice by default. Click
+   **Options** first only when you want to send an explicit follow-up request:
+   choose **Retry this call**, **Do not retry this call**, or leave **Nothing
+   specific (default)**, and optionally add a short note (up to 280
+   characters). The choice applies when you press **End** for that call. The
+   plugin never infers a reason, a prohibition on retrying, or a retry request
+   from an ordinary End click.
+5. Click **End** to stop that call. The button changes to
    **Stopping…** until the call settles; then its row disappears
-   and the normal transcript shows the manual-stop failure. The Agent receives
-   that failed tool result plus an explicit next-step notice.
+   and the normal transcript shows the failure. The Agent receives the
+   structured `ManualBrakeStopError` tool result plus the durable notice.
 
 Parallel calls and nested PTC subcalls each have independent rows and buttons.
 Preparing calls, calls waiting for approval, finished calls and historical
 calls are not listed. A click on a call that settles between a poll and the
 click shows an inline "no longer running" message instead of retrying.
 
-5. When a **main** model request has produced no new stream output for 10
+6. When a **main** model request has produced no new stream output for 10
    seconds, the dock shows **Stalled model request** with the provider/model,
    the silent seconds and an **End & retry** button. Clicking it ends the
    current Agent turn (cancelling the in-flight model request) and queues a
@@ -120,26 +128,44 @@ this plugin would adopt as a second renderer when available.
 The ended call becomes a normalized failed tool result:
 
 - structured error name `ManualBrakeStopError`, code `USER_MANUAL_STOP`;
-- text stating that the user manually ended the call, that its abort signal
-  fired and any process it had started was asked to stop, that partial side
-  effects may exist, and that the call must not be retried unless the user
-  explicitly asks;
+- default text stating only facts: the tool call was stopped at the user's
+  request before a usable result was returned, cancellation is cooperative,
+  cleanup is not confirmed, and partial side effects may remain. It does not
+  say why the user stopped or whether retrying is allowed;
 - a durable additional notice context with
   `source.kind = "manual-brake"`, `source.form = "notice"` and a bounded
   summary. The PTC bridge forwards this context from a stopped nested subcall
-  to the enclosing program result even when the program catches the rejection.
+  to the enclosing program result even when the program catches the rejection;
+- an optional, explicit follow-up statement only when selected in **Options**:
+  `stop-and-retry` asks the user's explicit retry request to be honored as a
+  new action (side effects remain unconfirmed); `do-not-retry` records the
+  user's explicit request not to retry unless asked again. A supplied note is
+  trimmed to at most 280 characters and quoted as a user-supplied reason; it is
+  never rewritten into an intent the user did not select.
 
 The Agent turn's own cancellation signal is never aborted, so parallel siblings
 and the next model step remain active. Each call's manual signal is fused with
 the existing caller, timeout and Agent signals, preserving timeout enforcement.
+The per-call `AbortError` reason carries the structured stop request
+(`version`, `requestId`, `origin`, `actor`, `intent`, optional `userNote`,
+`requestedAt`) for cooperative tools and diagnostics.
+
+**First-abort attribution matters.** If the upstream timeout, Agent
+cancellation, or parent signal aborted before the manual request, `/stop`
+returns `409 already_cancelling`; the native cancellation result and wording
+are preserved and no manual notice is attached. Only a manual request that
+wins the first-abort race finalizes the call as a user-requested stop. Even
+then, the plugin reports only that the user requested a stop and that it
+finalized the result; it does not claim the request caused every effect inside
+the tool.
 
 For a stalled main model request, **End & retry** calls DSH's public
 `Agent.cancel({ kind: 'user' }, { keepInbox: true })` and then
 `Agent.followup(...)` with a new user message:
 
-> The previous model request was manually ended by the user because it had not
-> produced any output for a long time. The user asked you to retry it. Retry
-> the model request now using the existing conversation history.
+> A previous main model request produced no new output for a long period and
+> was ended at the user's request. The user explicitly asked you to retry it.
+> Retry the model request now using the existing conversation history.
 
 The cancelled turn ends with DSH's normal user-cancellation record, not
 `ManualBrakeStopError`. Already queued input is preserved by `keepInbox`; the
@@ -166,7 +192,10 @@ the normal transcript when its result commits, not in this live panel.
     timing/status);
   - `POST /detail` — on-demand code/input and, when available, live output of
     one active call;
-  - `POST /stop` — cancel one active call;
+  - `POST /stop` — cancel one active call; optional `intent`
+    (`stop` | `stop-and-retry` | `do-not-retry`) and `note` (string, at most
+    280 characters after trimming) are strictly validated; missing fields mean
+    plain stop;
   - `POST /model-retry` — end a matched active main model request's turn and
     queue the explicit retry follow-up.
 - The routes are registered through DSH's authenticated Connection carrier,
@@ -191,6 +220,13 @@ the normal transcript when its result commits, not in this live panel.
   live. Ending a parent program also cancels its running subcalls through the
   program runtime's own cancellation; those subcalls are not separately marked
   as manual stops unless the user clicked their own End button.
+- **End is a request, not proof of causation or cleanup.** An ordinary End
+  reports a user-requested stop and a finalized manual result, with no motive
+  inference and no default ban on retrying. If the tool body throws after a
+  manual request won the abort race, the result still states only that the
+  plugin finalized a user-requested stop; cleanup remains unconfirmed. A
+  manual click that loses to an upstream abort receives `already_cancelling`
+  and never overwrites the native cancellation result.
 - **No buttons inside cards.** See [UI placement](#ui-placement-why-the-controls-are-above-the-composer).
 - **Active calls only.** Calls that have not entered dispatch (preparing,
   waiting for approval) and already-settled calls are not listed.
@@ -219,6 +255,8 @@ the normal transcript when its result commits, not in this live panel.
 | A preparing tool call has no End button | Preparing calls are not dispatched tool calls. Once its main model request has been silent for 10 s, use the separate **End & retry** model row. |
 | No **Stalled model request** row during a long wait | The row appears only for main requests without a `purpose` after 10 s without any new stream chunk; auxiliary title/timeline requests are excluded. If the request just ended or a retry attempt is in its backoff delay, there is no active row. |
 | **End & retry** reports the request is no longer running | The request settled or its stream resumed and reset the idle timer before the click. Nothing was cancelled; use the new state shown in the transcript. |
+| **End** reports the call is already being cancelled | The upstream timeout, Agent, or parent program signal aborted first. Wait for the native cancellation result; no manual notice was attached. |
+| The Agent received a different follow-up than expected | Check **Options** before clicking End: defaults state no follow-up or reason; explicit **Retry this call**, **Do not retry this call**, and the optional note are sent as separate statements. |
 | English UI was not observed in a particular language | Locale dictionaries exist for `en`, `zh`, `ja`, `es`, `fr`, `de`, `ru`, `pt`; missing browser/OS locale falls back through DSH's locale chain. |
 
 ## Development
@@ -230,13 +268,14 @@ npm test
 npm pack --dry-run
 ```
 
-The 31 Node tests cover per-call registry isolation, call-input formatting and
+The 47 Node tests cover per-call registry isolation, call-input formatting and
 bounds, live-output correlation/bounds, signal fusion preserving upstream
-timeout/Agent cancellation, manual-stop notice context, main model-request
-tracking and idle timing, stream pass-through and cleanup, stop-and-retry
-cancel/follow-up wiring, authenticated route validation, Host wiring, real
-child-process termination, and nested PTC-style isolation and context
-attachment.
+timeout/Agent cancellation, first-abort attribution and listener cleanup,
+factual cancellation copy, explicit intent/note validation and rendering,
+main model-request tracking and idle timing, stream pass-through and cleanup,
+stop-and-retry cancel/follow-up wiring, authenticated route validation, Host
+wiring, real child-process termination, nested PTC-style isolation/context
+attachment, and the client locale/DOM-free contract.
 
 ```text
 index.js                 Host plugin: tool wrapper, model watch + routes
@@ -244,6 +283,7 @@ client.js                DOM-free React dock in conversation.input.dock
 src/brake.js             per-call registry, signal fusion, stop result builder
 src/live-output.js       optional job-backed live output reader
 src/model-requests.js    main llm/stream tracking with idle timestamps
+src/stop-request.js      explicit stop intent/note validation and structured request
 src/routes.js            exact Fetch handlers (status, detail, stop, model-retry)
 src/protocol.js          paths, codes, copy
 locale/*.json            metadata for 8 locales
@@ -251,6 +291,8 @@ cordis.patch.yml         bundle insertion row (id: manual-brake)
 icon.svg                 original stop-sign icon
 test/*.test.js           Node test suite
 docs/VERIFICATION.md     live verification record and limits
+docs/CANCELLATION-NOTICE.md  cancellation notice semantics: analysis and proposal (Chinese)
+docs/DSH-TOOL-CALL-IMPACT.md  DSH 0.3.0-rc.4 tool-call change impact audit (Chinese)
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks and pull-request
@@ -258,6 +300,10 @@ expectations, [CHANGELOG.md](CHANGELOG.md) for release history, and
 [SECURITY.md](SECURITY.md) for vulnerability reporting. Design details and
 failure modes are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); the live
 verification record is in [docs/VERIFICATION.md](docs/VERIFICATION.md).
+Two Chinese background notes are saved separately: [cancellation notice
+semantics and implemented improvements](docs/CANCELLATION-NOTICE.md) (landed
+in `1.2.0`), and the [DSH `0.3.0-rc.4` tool-call change impact
+audit](docs/DSH-TOOL-CALL-IMPACT.md).
 
 ## Support
 

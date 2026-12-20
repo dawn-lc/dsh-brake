@@ -60,11 +60,11 @@ function execution(overrides = {}) {
   }
 }
 
-async function stop(host, sessionId, callId) {
+async function stop(host, sessionId, callId, extra = {}) {
   const response = await host.routes.get(STOP_PATH).fetch(new Request('http://local' + STOP_PATH, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ sessionId, callId }),
+    body: JSON.stringify({ sessionId, callId, ...extra }),
   }))
   return { status: response.status, body: await response.json() }
 }
@@ -150,11 +150,16 @@ test('stopping a live process-backed call ends its child process and keeps the c
     const elapsed = Date.now() - before
     assert.ok(elapsed < 5000, `stop should not wait for the 30s command (took ${elapsed}ms)`)
     assert.equal(result.isError, true)
-    assert.match(result.content[0].text, /manually ended by the user/)
+    assert.match(result.content[0].text, /was stopped at the user's request before a usable result was returned/)
+    assert.match(result.content[0].text, /Cancellation is cooperative; cleanup is not confirmed and partial side effects may remain/)
+    assert.doesNotMatch(result.content[0].text, /do not retry/i)
     assert.equal(result.error.info.code, 'USER_MANUAL_STOP')
     assert.equal(result.additionalContexts.length, 1)
     assert.equal(result.additionalContexts[0].role, 'user')
-    assert.match(result.additionalContexts[0].content[0].text, /user manually ended a running tool call/i)
+    assert.match(result.additionalContexts[0].content[0].text, /\[manual-brake\] Cancellation notice/)
+    assert.match(result.additionalContexts[0].content[0].text, /finalized the call as a user-requested stop/)
+    assert.match(result.additionalContexts[0].content[0].text, /Requested follow-up: none stated\./)
+    assert.doesNotMatch(result.additionalContexts[0].content[0].text, /do not retry/i)
     assert.equal(caller.signal.aborted, false)
     assert.equal(Number.isInteger(childPid), true)
     await exited
@@ -192,6 +197,151 @@ test('manual stop preserves an upstream timeout signal and fuses it with the per
   }
 })
 
+test('upstream abort that fires first keeps its native result and rejects a late manual stop', async () => {
+  const host = createHost()
+  try {
+    const caller = new AbortController()
+    const exec = execution({ callId: 'call-upstream', signal: caller.signal })
+    const execute = host.listeners.get('tools/execute')[0]
+    const entered = Promise.withResolvers()
+    let release
+    let observedSignal
+    const pending = execute(exec, () => new Promise(resolve => {
+      observedSignal = exec.signal
+      entered.resolve()
+      release = resolve
+    }))
+    await entered.promise
+    caller.abort(new Error('timeout fired'))
+    assert.equal(observedSignal.aborted, true)
+
+    const refused = await stop(host, 'session-one', 'call-upstream', { intent: 'do-not-retry', note: 'late' })
+    assert.equal(refused.status, 409)
+    assert.deepEqual(refused.body, {
+      ok: false,
+      error: 'already_cancelling',
+      message: 'This tool call is already being cancelled upstream.',
+    })
+
+    const native = {
+      isError: true,
+      content: [{ type: 'text', text: 'Error: tool call aborted' }],
+      error: { message: 'aborted', info: { name: 'AbortError', code: 'ABORTED' } },
+    }
+    release(native)
+    const result = await pending
+    assert.equal(result, native)
+    assert.equal(result.additionalContexts, undefined)
+    assert.equal(exec.signal, caller.signal)
+    assert.deepEqual((await status(host)).calls, [])
+  } finally {
+    await host.cleanup()
+  }
+})
+
+test('an upstream signal already aborted at entry is never rewritten as a manual stop', async () => {
+  const host = createHost()
+  try {
+    const caller = new AbortController()
+    const original = new Error('agent cancelled before dispatch')
+    caller.abort(original)
+    const exec = execution({ callId: 'call-prealready', signal: caller.signal })
+    const execute = host.listeners.get('tools/execute')[0]
+    let release
+    const pending = execute(exec, () => new Promise(resolve => { release = resolve }))
+    const refused = await stop(host, 'session-one', 'call-prealready')
+    assert.equal(refused.status, 409)
+    assert.equal(refused.body.error, 'already_cancelling')
+    const native = {
+      isError: true,
+      content: [{ type: 'text', text: 'Error: tool call aborted' }],
+      error: { message: 'aborted', info: { name: 'AbortError', code: 'ABORTED' } },
+    }
+    release(native)
+    assert.equal(await pending, native)
+    assert.equal(caller.signal.reason, original)
+    assert.equal(exec.signal, caller.signal)
+  } finally {
+    await host.cleanup()
+  }
+})
+
+test('explicit intent and note reach the structured reason and final manual result', async () => {
+  const host = createHost()
+  try {
+    const caller = new AbortController()
+    const exec = execution({ callId: 'call-explicit', signal: caller.signal })
+    const execute = host.listeners.get('tools/execute')[0]
+    const entered = Promise.withResolvers()
+    let release
+    let observedSignal
+    let observedReason
+    const pending = execute(exec, () => new Promise(resolve => {
+      observedSignal = exec.signal
+      observedSignal.addEventListener('abort', () => { observedReason = observedSignal.reason }, { once: true })
+      entered.resolve()
+      release = resolve
+    }))
+    await entered.promise
+    const stopped = await stop(host, 'session-one', 'call-explicit', {
+      intent: 'stop-and-retry',
+      note: '  命令卡住了  ',
+    })
+    assert.equal(stopped.status, 200)
+    assert.equal(stopped.body.ok, true)
+
+    // A later upstream abort must not steal attribution from the manual request.
+    caller.abort(new Error('late upstream timeout'))
+    release({ isError: false, value: {}, content: [{ type: 'text', text: 'finished' }] })
+    const result = await pending
+    assert.equal(result.isError, true)
+    assert.equal(result.error.info.code, 'USER_MANUAL_STOP')
+    assert.equal(observedReason.name, 'AbortError')
+    const request = observedReason.stopRequest
+    assert.equal(request.version, 1)
+    assert.equal(request.origin, 'manual-brake')
+    assert.equal(request.actor, 'user')
+    assert.equal(request.intent, 'stop-and-retry')
+    assert.equal(request.userNote, '命令卡住了')
+    assert.equal(typeof request.requestId, 'string')
+    assert.equal(typeof request.requestedAt, 'number')
+    assert.match(result.content[0].text, /Requested follow-up: the user explicitly asked to stop this call and retry it\./)
+    assert.match(result.content[0].text, /A retry is a new action; do not assume the previous attempt produced no side effects\./)
+    assert.match(result.content[0].text, /User-supplied reason \(quoted\): "命令卡住了"\./)
+    assert.match(result.additionalContexts[0].content[0].text, /Requested follow-up: the user explicitly asked to stop this call and retry it\./)
+    assert.match(result.additionalContexts[0].content[0].text, /User-supplied reason \(quoted\): "命令卡住了"\./)
+    assert.equal(result.additionalContexts[0].source.kind, 'manual-brake')
+    assert.equal(result.additionalContexts[0].source.form, 'notice')
+    assert.equal(exec.signal, caller.signal)
+  } finally {
+    await host.cleanup()
+  }
+})
+
+test('a manual request that wins first abort still finalizes a throwing body as a user-requested stop', async () => {
+  const host = createHost()
+  try {
+    const caller = new AbortController()
+    const exec = execution({ callId: 'call-throw', signal: caller.signal })
+    const execute = host.listeners.get('tools/execute')[0]
+    const pending = execute(exec, () => new Promise((_resolve, reject) => {
+      exec.signal.addEventListener('abort', () => reject(new Error('inner wrapper threw after abort')), { once: true })
+    }))
+    const stopped = await stop(host, 'session-one', 'call-throw')
+    assert.equal(stopped.status, 200)
+    const result = await pending
+    assert.equal(result.isError, true)
+    assert.equal(result.error.info.name, 'ManualBrakeStopError')
+    assert.equal(result.error.info.code, 'USER_MANUAL_STOP')
+    assert.doesNotMatch(result.content[0].text, /because/)
+    assert.doesNotMatch(result.content[0].text, /do not retry/i)
+    assert.equal(result.additionalContexts.length, 1)
+    assert.match(result.additionalContexts[0].content[0].text, /Requested follow-up: none stated\./)
+  } finally {
+    await host.cleanup()
+  }
+})
+
 test('nested PTC subcalls are distinguishable and stopping one leaves its parent program active', async () => {
   const host = createHost()
   try {
@@ -218,7 +368,10 @@ test('nested PTC subcalls are distinguishable and stopping one leaves its parent
     }))
     assert.deepEqual((await status(host)).calls.map(call => call.callId), ['root', 'root:ptc:1'])
 
-    const stopped = await stop(host, 'session-one', 'root:ptc:1')
+    const stopped = await stop(host, 'session-one', 'root:ptc:1', {
+      intent: 'do-not-retry',
+      note: '参数要改',
+    })
     assert.equal(stopped.body.state, 'stopping')
     const nestedResult = await nestedPending
     assert.equal(nestedObserved.aborted, true)
@@ -228,6 +381,9 @@ test('nested PTC subcalls are distinguishable and stopping one leaves its parent
     assert.equal(nestedResult.error.info.code, 'USER_MANUAL_STOP')
     // The PTC bridge forwards this attached context to the enclosing run_code result.
     assert.equal(nestedResult.additionalContexts.length, 1)
+    assert.match(nestedResult.additionalContexts[0].content[0].text, /Requested follow-up: the user explicitly asked not to retry this call unless they ask again\./)
+    assert.match(nestedResult.additionalContexts[0].content[0].text, /User-supplied reason \(quoted\): "参数要改"\./)
+    assert.match(nestedResult.content[0].text, /Requested follow-up: the user explicitly asked not to retry this call unless they ask again\./)
     assert.deepEqual((await status(host)).calls.map(call => call.callId), ['root'])
     releaseRoot({ isError: false, value: {}, content: [] })
     await rootPending
@@ -305,6 +461,8 @@ test('ending a stalled model request cancels the Agent turn and queues a retry f
     const followup = events[1][1]
     assert.equal(events[1][0], 'followup')
     assert.equal(followup.role, 'user')
+    assert.match(followup.content[0].text, /^A previous main model request produced no new output for a long period and was ended at the user's request\./)
+    assert.match(followup.content[0].text, /The user explicitly asked you to retry it\./)
     assert.match(followup.content[0].text, /Retry the model request now using the existing conversation history/)
     assert.deepEqual(followup.source, { kind: 'manual-brake' })
 

@@ -23,14 +23,21 @@ reasonable best-effort window; this is a volunteer-maintained project.
   Unauthenticated or non-owner requests are rejected before the handlers run.
 - `/status` returns active call metadata for the current Host.
   `/detail` returns code/input and available live output for one active call.
-  `/stop` aborts one call's per-call signal. `/model-retry` matches one active
+  `/stop` validates optional `intent` (one of `stop`, `stop-and-retry`,
+  `do-not-retry`) and optional `note` (string, at most 280 UTF-16 code units
+  after trimming) and aborts one call's per-call signal only when manual wins
+  first-abort attribution; an upstream cancellation that already won returns
+  `409 already_cancelling`. `/model-retry` matches one active
   main model request by `sessionId` + `requestId`, then cancels its Agent turn
   and queues the retry follow-up. The call routes validate a bounded
   `sessionId` + `callId`; the model route validates a bounded
   `sessionId` + `requestId`.
 - The plugin makes no external network requests and stores no credentials,
   configuration or session data on disk. Active-call records exist only in the
-  Host process while calls run.
+  Host process while calls run. An explicit stop `note` and `intent` are
+  rendered into the model-visible tool result and durable notice context, so
+  they become part of the DSH conversation history just like any user message.
+  The note is bounded, trimmed, and JSON-quoted as user-supplied text.
 - The controls are user-only UI. No model-callable tool is registered for
   stopping other tool calls or retrying model requests.
 - Cancellation is cooperative for same-process tools. The Agent turn's caller
@@ -39,6 +46,9 @@ reasonable best-effort window; this is a volunteer-maintained project.
   true })` on the selected live Session's running Agent, then queues a visible
   retry user message; it can only be triggered by the owner-authenticated UI
   and cannot target an idle, foreign or missing Agent.
+- A manual stop does not claim to prove the cause of every tool-internal error
+  or that cleanup completed. First-abort attribution only decides which
+  cancellation result the plugin may finalize; it is not a security boundary.
 
 ## Out of scope
 

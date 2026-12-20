@@ -29,7 +29,7 @@ export const name = PLUGIN_NAME
 /** Required Host services: the tool pipeline and the authenticated shared API carrier. */
 export const inject = ['tools', 'connection']
 
-/** User message that starts the retry turn after a silently stalled model request is manually ended. */
+/** User message that starts the retry turn after a long-silent model request is ended at the user's request. */
 function createModelRetryMessage() {
   return {
     id: randomUUID(),
@@ -96,11 +96,14 @@ export function apply(ctx) {
       exec.signal = fused.signal
       try {
         const result = await next()
-        return record.manuallyStopped ? manualStopResult(record) : result
+        // Only a manual request that won first-abort attribution may replace
+        // the native result. Upstream timeout/Agent/parent cancellation keeps
+        // DSH's own cancellation result and wording.
+        return record.firstAbort?.source === 'manual' ? manualStopResult(record) : result
       } catch (error) {
-        // The user's explicit stop is the authoritative outcome even if an
-        // inner wrapper reacts to the abort by throwing instead of returning.
-        if (record.manuallyStopped) return manualStopResult(record)
+        // A manual request that won first-abort attribution finalizes the call
+        // as a user-requested stop even if an inner wrapper reacts by throwing.
+        if (record.firstAbort?.source === 'manual') return manualStopResult(record)
         throw error
       } finally {
         registry.finish(record)

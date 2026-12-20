@@ -14,6 +14,7 @@ import {
   manualStopContext,
   manualStopMessage,
 } from './protocol.js'
+import { createStopRequest, normalizeStopOptions } from './stop-request.js'
 
 /** Separator that cannot collide with Session or call identifiers in ordinary use. */
 const KEY_SEPARATOR = '\u0000'
@@ -83,11 +84,13 @@ export function formatCallInput(args) {
  * Create the cancellation reason visible to a stopped tool via `signal.reason`.
  * Its message is meaningful for tools that log the abort reason; `AbortError`
  * lets the standard tool pipeline classify ordinary cooperative cancellation.
- * @returns {Error} a fresh abort reason.
+ * @param {object} [stopRequest] - structured stop request carried on the reason.
+ * @returns {Error} a fresh abort reason; its `stopRequest` property carries intent/note.
  */
-export function createStopReason() {
-  const reason = new Error('Tool call ended manually by the user')
+export function createStopReason(stopRequest = createStopRequest()) {
+  const reason = new Error("Tool call stopped at the user's request (manual-brake)")
   reason.name = 'AbortError'
+  reason.stopRequest = stopRequest
   return reason
 }
 
@@ -131,7 +134,8 @@ export function fuseSignals(upstream, manual) {
  * @returns {object} a `ToolExecutionFailure` accepted by the engine.
  */
 export function manualStopResult(record, createId = randomUUID) {
-  const message = manualStopMessage(record.toolName)
+  const request = record.stopRequest ?? record.firstAbort?.request ?? { intent: 'stop' }
+  const message = manualStopMessage(record.toolName, request)
   return {
     isError: true,
     content: [{ type: 'text', text: `Error: ${message}` }],
@@ -139,7 +143,7 @@ export function manualStopResult(record, createId = randomUUID) {
       message,
       info: { name: STOP_ERROR_NAME, code: STOP_ERROR_CODE },
     },
-    additionalContexts: [manualStopContext(record, createId)],
+    additionalContexts: [manualStopContext({ ...record, stopRequest: request }, createId)],
   }
 }
 
@@ -155,6 +159,9 @@ export function manualStopResult(record, createId = randomUUID) {
  * @property {'running' | 'settled'} state
  * @property {boolean} stopping
  * @property {boolean} manuallyStopped
+ * @property {{ source: 'upstream' | 'manual', at: number, reason?: unknown, request?: object } | undefined} firstAbort
+ * @property {{ version: 1, requestId: string, origin: 'manual-brake', actor: 'user', intent: string, userNote?: string, requestedAt: number } | undefined} stopRequest
+ * @property {(() => void) | undefined} detachUpstream
  * @property {number} startedAt
  * @property {number | undefined} stoppedAt
  * @property {number} order
@@ -164,11 +171,12 @@ export function manualStopResult(record, createId = randomUUID) {
 
 /**
  * Create one isolated registry. A plugin instance owns exactly one registry.
- * @param {{ now?: () => number, liveOutput?: (record: BrakeRecord) => ({ text: string, truncated?: boolean } | undefined) }} [options] - injectable clock and optional live-output provider.
+ * @param {{ now?: () => number, newId?: () => string, liveOutput?: (record: BrakeRecord) => ({ text: string, truncated?: boolean } | undefined) }} [options] - injectable clock, id source and optional live-output provider.
  * @returns {ReturnType<typeof registryApi>} registry operations.
  */
 export function createManualBrake(options = {}) {
   const now = options.now ?? Date.now
+  const newId = typeof options.newId === 'function' ? options.newId : randomUUID
   const liveOutput = typeof options.liveOutput === 'function' ? options.liveOutput : () => undefined
   /** @type {Map<string, BrakeRecord>} */
   const active = new Map()
@@ -198,6 +206,9 @@ export function createManualBrake(options = {}) {
       state: 'running',
       stopping: false,
       manuallyStopped: false,
+      firstAbort: undefined,
+      stopRequest: undefined,
+      detachUpstream: undefined,
       startedAt: now(),
       stoppedAt: undefined,
       order: ++order,
@@ -216,6 +227,27 @@ export function createManualBrake(options = {}) {
     if (identity === undefined) return undefined
     const record = makeRecord(exec)
     record.controller = new AbortController()
+    // First-abort attribution: observe the caller/upstream signal before this
+    // wrapper fuses its per-call controller with it. Only a manual request
+    // that wins this race may finalize the call as a manual stop.
+    const upstream = exec.signal
+    if (upstream !== undefined && upstream !== null && typeof upstream === 'object') {
+      if (upstream.aborted === true) {
+        record.firstAbort = { source: 'upstream', at: now(), reason: upstream.reason }
+      } else if (typeof upstream.addEventListener === 'function') {
+        const onUpstreamAbort = () => {
+          if (record.firstAbort === undefined) {
+            record.firstAbort = { source: 'upstream', at: now(), reason: upstream.reason }
+          }
+        }
+        upstream.addEventListener('abort', onUpstreamAbort, { once: true })
+        record.detachUpstream = () => {
+          if (typeof upstream.removeEventListener === 'function') {
+            upstream.removeEventListener('abort', onUpstreamAbort)
+          }
+        }
+      }
+    }
     active.set(record.key, record)
     return record
   }
@@ -232,31 +264,48 @@ export function createManualBrake(options = {}) {
     }
   }
 
-  /** Mark a record and abort its per-call signal exactly once. */
-  function stopRecord(record) {
-    if (!record.manuallyStopped) {
-      record.manuallyStopped = true
-      record.stopping = true
-      record.stoppedAt = now()
-    }
-    if (record.controller !== undefined && !record.controller.signal.aborted) {
-      record.controller.abort(createStopReason())
-    }
-  }
-
   /**
    * Ask the Host to end one currently dispatched call.
    * The abort itself is synchronous; the tool body decides how quickly it
    * reaches quiescence, and its wrapper reports when it has settled.
-   * @param {{ sessionId: string, callId: string }} target - owning Session and call id.
+   * If the upstream timeout/Agent/parent signal aborted first, the manual stop
+   * is refused (`already_cancelling`) so the native cancellation attribution
+   * and result are preserved.
+   * @param {{ sessionId: string, callId: string, intent?: string, note?: string }} target - owning Session, call id, and optional explicit stop options.
    * @returns {{ ok: true, sessionId: string, callId: string, toolName: string, state: 'stopping', stopping: true }
-   *   | { ok: false, error: 'not_running', message: string }} outcome.
+   *   | { ok: false, error: 'not_running' | 'already_cancelling' | 'invalid_request', message: string }} outcome.
    */
-  function requestStop({ sessionId, callId }) {
+  function requestStop({ sessionId, callId, intent, note }) {
     const key = callKey(sessionId, callId)
     const activeRecord = active.get(key)
     if (activeRecord !== undefined) {
-      stopRecord(activeRecord)
+      if (activeRecord.firstAbort !== undefined) {
+        if (activeRecord.firstAbort.source === 'manual') return accepted(activeRecord)
+        return {
+          ok: false,
+          error: 'already_cancelling',
+          message: 'This tool call is already being cancelled upstream.',
+        }
+      }
+      const options = normalizeStopOptions({ intent, note })
+      if (!options.ok) {
+        return { ok: false, error: 'invalid_request', message: options.message }
+      }
+      const requestedAt = now()
+      const request = createStopRequest({
+        intent: options.intent,
+        ...(options.note !== undefined ? { note: options.note } : {}),
+        requestedAt,
+        requestId: newId(),
+      })
+      activeRecord.firstAbort = { source: 'manual', at: requestedAt, request }
+      activeRecord.stopRequest = request
+      activeRecord.manuallyStopped = true
+      activeRecord.stopping = true
+      activeRecord.stoppedAt = requestedAt
+      if (activeRecord.controller !== undefined && !activeRecord.controller.signal.aborted) {
+        activeRecord.controller.abort(createStopReason(request))
+      }
       return accepted(activeRecord)
     }
     return {
@@ -305,6 +354,8 @@ export function createManualBrake(options = {}) {
    */
   function finish(record) {
     if (active.get(record.key) === record) active.delete(record.key)
+    if (typeof record.detachUpstream === 'function') record.detachUpstream()
+    record.detachUpstream = undefined
     record.state = 'settled'
   }
 
@@ -331,6 +382,10 @@ export function createManualBrake(options = {}) {
 
   /** Release maps on plugin unload; in-flight wrappers still restore their own state. */
   function dispose() {
+    for (const record of active.values()) {
+      if (typeof record.detachUpstream === 'function') record.detachUpstream()
+      record.detachUpstream = undefined
+    }
     active.clear()
   }
 

@@ -43,6 +43,15 @@ window.__ModuleLoader__.load({
         'action.tooltip': 'End this tool call immediately and notify the agent',
         'action.aria': 'End tool call',
         'action.ariaNested': 'End nested tool call',
+        'options.show': 'Options',
+        'options.hide': 'Hide options',
+        'options.intentLabel': 'After stopping, ask the agent to:',
+        'options.intent.stop': 'Nothing specific (default)',
+        'options.intent.stopAndRetry': 'Retry this call',
+        'options.intent.doNotRetry': 'Do not retry this call',
+        'options.noteLabel': 'Note for the agent (optional)',
+        'options.notePlaceholder': 'Optional reason or context, sent as a quoted note',
+        'options.applyHint': 'Applies when you press End for this call.',
         'detail.show': 'View code',
         'detail.hide': 'Hide code',
         'detail.title': 'Call code / input',
@@ -54,6 +63,7 @@ window.__ModuleLoader__.load({
         'output.unavailable': 'Live output is not available for this tool while it runs; it will appear in the tool result when the call finishes.',
         'toast.notRunning': 'This tool call is no longer running.',
         'toast.failed': 'Could not end this tool call. Please try again.',
+        'toast.alreadyCancelling': 'This tool call is already being cancelled.',
         'model.label': 'Model request',
         'model.dockTitle': 'Stalled model request',
         'model.idle': '{seconds}s silent',
@@ -75,6 +85,15 @@ window.__ModuleLoader__.load({
         'action.tooltip': '立即结束此工具调用并通知智能体',
         'action.aria': '结束工具调用',
         'action.ariaNested': '结束子工具调用',
+        'options.show': '选项',
+        'options.hide': '收起选项',
+        'options.intentLabel': '结束后给智能体的指示：',
+        'options.intent.stop': '不指定（默认）',
+        'options.intent.stopAndRetry': '重试这次调用',
+        'options.intent.doNotRetry': '不要重试这次调用',
+        'options.noteLabel': '给智能体的备注（可选）',
+        'options.notePlaceholder': '可填写停止原因或补充说明，会作为引用备注发送',
+        'options.applyHint': '点击这一行的“结束”时生效。',
         'detail.show': '查看代码',
         'detail.hide': '收起代码',
         'detail.title': '调用代码 / 入参',
@@ -86,6 +105,7 @@ window.__ModuleLoader__.load({
         'output.unavailable': '该工具在运行中不提供实时输出；调用结束后会在工具结果中显示输出。',
         'toast.notRunning': '这个工具调用已不在运行。',
         'toast.failed': '无法结束此工具调用，请重试。',
+        'toast.alreadyCancelling': '这个工具调用已经在取消中。',
         'model.label': '模型请求',
         'model.dockTitle': '无响应的模型请求',
         'model.idle': '已静默 {seconds} 秒',
@@ -107,6 +127,15 @@ window.__ModuleLoader__.load({
         'action.tooltip': 'このツール呼び出しを直ちに終了し、エージェントに通知します',
         'action.aria': 'ツール呼び出しを終了',
         'action.ariaNested': 'サブツール呼び出しを終了',
+        'options.show': 'オプション',
+        'options.hide': 'オプションを隠す',
+        'options.intentLabel': '終了後、エージェントへの指示：',
+        'options.intent.stop': '指定しない（既定）',
+        'options.intent.stopAndRetry': 'この呼び出しを再試行',
+        'options.intent.doNotRetry': 'この呼び出しを再試行しない',
+        'options.noteLabel': 'エージェントへのメモ（任意）',
+        'options.notePlaceholder': '停止理由や補足（任意、引用メモとして送信）',
+        'options.applyHint': 'この呼び出しの「終了」を押すと適用されます。',
         'detail.show': 'コードを表示',
         'detail.hide': 'コードを隠す',
         'detail.title': '呼び出しコード / 入力',
@@ -118,6 +147,7 @@ window.__ModuleLoader__.load({
         'output.unavailable': 'このツールは実行中にリアルタイム出力を提供しません。呼び出し終了後、ツール結果に出力が表示されます。',
         'toast.notRunning': 'このツール呼び出しは現在実行されていません。',
         'toast.failed': 'ツール呼び出しを終了できませんでした。もう一度お試しください。',
+        'toast.alreadyCancelling': 'このツール呼び出しはすでにキャンセル中です。',
         'model.label': 'モデルリクエスト',
         'model.dockTitle': '応答のないモデルリクエスト',
         'model.idle': '{seconds} 秒間無出力',
@@ -139,6 +169,15 @@ window.__ModuleLoader__.load({
         'action.tooltip': 'Finaliza esta llamada a herramienta de inmediato y avisa al agente',
         'action.aria': 'Finalizar llamada a herramienta',
         'action.ariaNested': 'Finalizar subllamada a herramienta',
+        'options.show': 'Opciones',
+        'options.hide': 'Ocultar opciones',
+        'options.intentLabel': 'Tras detenerla, pedir al agente:',
+        'options.intent.stop': 'Nada concreto (predeterminado)',
+        'options.intent.stopAndRetry': 'Reintentar esta llamada',
+        'options.intent.doNotRetry': 'No reintentar esta llamada',
+        'options.noteLabel': 'Nota para el agente (opcional)',
+        'options.notePlaceholder': 'Motivo o contexto opcional, enviado como nota citada',
+        'options.applyHint': 'Se aplica al pulsar Finalizar en esta llamada.',
         'detail.show': 'Ver código',
         'detail.hide': 'Ocultar código',
         'detail.title': 'Código / entrada de la llamada',
@@ -150,6 +189,7 @@ window.__ModuleLoader__.load({
         'output.unavailable': 'Esta herramienta no ofrece salida en vivo mientras se ejecuta; aparecerá en el resultado de la herramienta al finalizar.',
         'toast.notRunning': 'Esta llamada a herramienta ya no está en ejecución.',
         'toast.failed': 'No se pudo finalizar esta llamada a herramienta. Inténtalo de nuevo.',
+        'toast.alreadyCancelling': 'Esta llamada a herramienta ya se está cancelando.',
         'model.label': 'Solicitud al modelo',
         'model.dockTitle': 'Solicitud al modelo sin respuesta',
         'model.idle': '{seconds} s sin salida',
@@ -171,6 +211,15 @@ window.__ModuleLoader__.load({
         'action.tooltip': "Terminer immédiatement cet appel d'outil et prévenir l'agent",
         'action.aria': "Terminer l'appel d'outil",
         'action.ariaNested': "Terminer le sous-appel d'outil",
+        'options.show': 'Options',
+        'options.hide': 'Masquer les options',
+        'options.intentLabel': "Après l'arrêt, demander à l'agent de :",
+        'options.intent.stop': 'Rien de précis (par défaut)',
+        'options.intent.stopAndRetry': 'Réessayer cet appel',
+        'options.intent.doNotRetry': 'Ne pas réessayer cet appel',
+        'options.noteLabel': "Note pour l'agent (facultatif)",
+        'options.notePlaceholder': 'Raison ou contexte facultatif, envoyé comme note citée',
+        'options.applyHint': "S'applique lorsque vous cliquez sur Terminer pour cet appel.",
         'detail.show': 'Voir le code',
         'detail.hide': 'Masquer le code',
         'detail.title': "Code / entrée de l'appel",
@@ -182,6 +231,7 @@ window.__ModuleLoader__.load({
         'output.unavailable': "Cet outil ne fournit pas de sortie en direct pendant son exécution ; elle apparaîtra dans le résultat de l'outil à la fin.",
         'toast.notRunning': "Cet appel d'outil n'est plus en cours d'exécution.",
         'toast.failed': "Impossible de terminer cet appel d'outil. Veuillez réessayer.",
+        'toast.alreadyCancelling': "Cet appel d'outil est déjà en cours d'annulation.",
         'model.label': 'Requête modèle',
         'model.dockTitle': 'Requête modèle sans réponse',
         'model.idle': '{seconds} s sans sortie',
@@ -203,6 +253,15 @@ window.__ModuleLoader__.load({
         'action.tooltip': 'Diesen Tool-Aufruf sofort beenden und den Agenten benachrichtigen',
         'action.aria': 'Tool-Aufruf beenden',
         'action.ariaNested': 'Untergeordneten Tool-Aufruf beenden',
+        'options.show': 'Optionen',
+        'options.hide': 'Optionen ausblenden',
+        'options.intentLabel': 'Nach dem Beenden den Agenten bitten:',
+        'options.intent.stop': 'Nichts Bestimmtes (Standard)',
+        'options.intent.stopAndRetry': 'Diesen Aufruf erneut versuchen',
+        'options.intent.doNotRetry': 'Diesen Aufruf nicht erneut versuchen',
+        'options.noteLabel': 'Hinweis für den Agenten (optional)',
+        'options.notePlaceholder': 'Optionaler Grund oder Kontext, als zitierten Hinweis senden',
+        'options.applyHint': 'Gilt, wenn Sie für diesen Aufruf auf Beenden drücken.',
         'detail.show': 'Code anzeigen',
         'detail.hide': 'Code ausblenden',
         'detail.title': 'Aufrufcode / Eingabe',
@@ -214,6 +273,7 @@ window.__ModuleLoader__.load({
         'output.unavailable': 'Dieses Tool bietet während der Ausführung keine Live-Ausgabe; sie erscheint nach Abschluss im Tool-Ergebnis.',
         'toast.notRunning': 'Dieser Tool-Aufruf wird nicht mehr ausgeführt.',
         'toast.failed': 'Der Tool-Aufruf konnte nicht beendet werden. Bitte erneut versuchen.',
+        'toast.alreadyCancelling': 'Dieser Tool-Aufruf wird bereits abgebrochen.',
         'model.label': 'Modellanfrage',
         'model.dockTitle': 'Nicht antwortende Modellanfrage',
         'model.idle': '{seconds}s ohne Ausgabe',
@@ -235,6 +295,15 @@ window.__ModuleLoader__.load({
         'action.tooltip': 'Немедленно завершить этот вызов инструмента и уведомить агента',
         'action.aria': 'Завершить вызов инструмента',
         'action.ariaNested': 'Завершить вложенный вызов инструмента',
+        'options.show': 'Параметры',
+        'options.hide': 'Скрыть параметры',
+        'options.intentLabel': 'После остановки попросить агента:',
+        'options.intent.stop': 'Ничего конкретного (по умолчанию)',
+        'options.intent.stopAndRetry': 'Повторить этот вызов',
+        'options.intent.doNotRetry': 'Не повторять этот вызов',
+        'options.noteLabel': 'Примечание для агента (необязательно)',
+        'options.notePlaceholder': 'Необязательная причина или контекст, отправляется как цитируемая заметка',
+        'options.applyHint': 'Применяется при нажатии «Завершить» для этого вызова.',
         'detail.show': 'Показать код',
         'detail.hide': 'Скрыть код',
         'detail.title': 'Код / входные данные вызова',
@@ -246,6 +315,7 @@ window.__ModuleLoader__.load({
         'output.unavailable': 'Этот инструмент не предоставляет вывод в реальном времени во время выполнения; он появится в результате инструмента после завершения.',
         'toast.notRunning': 'Этот вызов инструмента больше не выполняется.',
         'toast.failed': 'Не удалось завершить этот вызов инструмента. Повторите попытку.',
+        'toast.alreadyCancelling': 'Этот вызов инструмента уже отменяется.',
         'model.label': 'Запрос к модели',
         'model.dockTitle': 'Запрос к модели без ответа',
         'model.idle': '{seconds} с без вывода',
@@ -267,6 +337,15 @@ window.__ModuleLoader__.load({
         'action.tooltip': 'Encerrar esta chamada de ferramenta imediatamente e avisar o agente',
         'action.aria': 'Encerrar chamada de ferramenta',
         'action.ariaNested': 'Encerrar subchamada de ferramenta',
+        'options.show': 'Opções',
+        'options.hide': 'Ocultar opções',
+        'options.intentLabel': 'Após encerrar, pedir ao agente que:',
+        'options.intent.stop': 'Nada específico (padrão)',
+        'options.intent.stopAndRetry': 'Repetir esta chamada',
+        'options.intent.doNotRetry': 'Não repetir esta chamada',
+        'options.noteLabel': 'Nota para o agente (opcional)',
+        'options.notePlaceholder': 'Motivo ou contexto opcional, enviado como nota citada',
+        'options.applyHint': 'Aplica-se ao pressionar Encerrar nesta chamada.',
         'detail.show': 'Ver código',
         'detail.hide': 'Ocultar código',
         'detail.title': 'Código / entrada da chamada',
@@ -278,6 +357,7 @@ window.__ModuleLoader__.load({
         'output.unavailable': 'Esta ferramenta não oferece saída ao vivo durante a execução; ela aparecerá no resultado da ferramenta ao finalizar.',
         'toast.notRunning': 'Esta chamada de ferramenta não está mais em execução.',
         'toast.failed': 'Não foi possível encerrar esta chamada de ferramenta. Tente novamente.',
+        'toast.alreadyCancelling': 'Esta chamada de ferramenta já está sendo cancelada.',
         'model.label': 'Pedido ao modelo',
         'model.dockTitle': 'Pedido ao modelo sem resposta',
         'model.idle': '{seconds}s sem saída',
@@ -324,6 +404,11 @@ window.__ModuleLoader__.load({
       '.dsh-mb-code{margin:0;padding:0;max-height:220px;overflow:auto;color:var(--dsw-alias-label-primary);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:18px;white-space:pre-wrap;overflow-wrap:anywhere}',
       '.dsh-mb-output{margin-top:8px;padding-top:6px;border-top:1px solid var(--dsw-alias-border-l1)}',
       '.dsh-mb-output .dsh-mb-code{max-height:180px}',
+      '.dsh-mb-options{display:flex;flex-direction:column;gap:6px}',
+      '.dsh-mb-option-field{display:flex;flex-direction:column;gap:3px;color:var(--dsw-alias-label-secondary);font-size:11px;line-height:16px}',
+      '.dsh-mb-select,.dsh-mb-note-input{box-sizing:border-box;width:100%;min-width:0;margin:0;padding:4px 6px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:18px}',
+      '.dsh-mb-select:focus-visible,.dsh-mb-note-input:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}',
+      '.dsh-mb-select:disabled,.dsh-mb-note-input:disabled{opacity:.6;cursor:default}',
       '.dsh-mb-detail-note{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}',
       '.dsh-mb-detail-error{color:var(--dsw-alias-state-error-primary);font-size:12px;line-height:18px}',
       '.dsh-mb-feedback{margin-top:6px;color:var(--dsw-alias-state-error-primary);font-size:12px;line-height:18px;overflow-wrap:anywhere}',
@@ -359,13 +444,22 @@ window.__ModuleLoader__.load({
       }
     }
 
-    async function stopToolCall(sessionId, callId, signal) {
+    async function stopToolCall(sessionId, callId, options, signal) {
+      const body = { sessionId, callId }
+      if (options !== null && typeof options === 'object') {
+        if (options.intent === 'stop-and-retry' || options.intent === 'do-not-retry') {
+          body.intent = options.intent
+        }
+        if (typeof options.note === 'string' && options.note.trim() !== '') {
+          body.note = options.note
+        }
+      }
       const response = await fetch(STOP_URL, {
         method: 'POST',
         credentials: 'include',
         cache: 'no-store',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ sessionId, callId }),
+        body: JSON.stringify(body),
         signal,
       })
       return readJson(response)
@@ -488,10 +582,35 @@ window.__ModuleLoader__.load({
       ])
     }
 
+    function OptionsIcon() {
+      return h('svg', {
+        className: 'dsh-mb-view-icon',
+        width: 13,
+        height: 13,
+        viewBox: '0 0 16 16',
+        fill: 'none',
+        'aria-hidden': 'true',
+        focusable: 'false',
+      }, [
+        h('path', {
+          key: 'line-one',
+          d: 'M2 4h3.2M8.2 4H14M2 8h6.2M11.2 8H14M2 12h1.2M6.2 12H14',
+          stroke: 'currentColor',
+          strokeWidth: 1.5,
+          strokeLinecap: 'round',
+        }),
+        h('circle', { key: 'knob-one', cx: 6.7, cy: 4, r: 1.5, stroke: 'currentColor', strokeWidth: 1.5 }),
+        h('circle', { key: 'knob-two', cx: 9.7, cy: 8, r: 1.5, stroke: 'currentColor', strokeWidth: 1.5 }),
+        h('circle', { key: 'knob-three', cx: 4.7, cy: 12, r: 1.5, stroke: 'currentColor', strokeWidth: 1.5 }),
+      ])
+    }
+
     function ActiveCallsDock({ sessionId, t }) {
       const [calls, setCalls] = useState([])
       const [busyKeys, setBusyKeys] = useState({})
       const [viewKeys, setViewKeys] = useState({})
+      const [optionKeys, setOptionKeys] = useState({})
+      const [stopOptions, setStopOptions] = useState({})
       const [details, setDetails] = useState({})
       const [detailLoading, setDetailLoading] = useState({})
       const [detailErrors, setDetailErrors] = useState({})
@@ -582,6 +701,19 @@ window.__ModuleLoader__.load({
         }
       }, [sessionId])
 
+      const updateStopOption = (call, patch) => {
+        const key = callKey(call)
+        setStopOptions(previous => ({
+          ...previous,
+          [key]: { ...(previous[key] ?? { intent: 'stop', note: '' }), ...patch },
+        }))
+      }
+
+      const toggleOptions = (call) => {
+        const key = callKey(call)
+        setOptionKeys(previous => ({ ...previous, [key]: previous[key] !== true }))
+      }
+
       const stopOne = (call) => {
         const key = callKey(call)
         if (busyRef.current.has(key)) return
@@ -594,16 +726,24 @@ window.__ModuleLoader__.load({
           error.name = 'TimeoutError'
           controller.abort(error)
         }, REQUEST_TIMEOUT_MS)
-        stopToolCall(call.sessionId, call.callId, controller.signal).then((result) => {
+        stopToolCall(call.sessionId, call.callId, stopOptions[key] ?? { intent: 'stop', note: '' }, controller.signal).then((result) => {
           if (!mountedRef.current) return
           if (result?.ok === true) {
             setCalls(previous => previous.map(item =>
               callKey(item) === key ? { ...item, stopping: true } : item))
+            setOptionKeys(previous => {
+              if (previous[key] !== true) return previous
+              return { ...previous, [key]: false }
+            })
             return
           }
           if (result?.error === 'not_running') {
             setCalls(previous => previous.filter(item => callKey(item) !== key))
             showFeedback(t('toast.notRunning'))
+            return
+          }
+          if (result?.error === 'already_cancelling') {
+            showFeedback(t('toast.alreadyCancelling'))
             return
           }
           showFeedback(t('toast.failed'))
@@ -749,6 +889,9 @@ window.__ModuleLoader__.load({
         const key = callKey(call)
         const stopping = call.stopping || busyKeys[key] === true
         const expanded = viewKeys[key] === true
+        const optionsOpen = optionKeys[key] === true
+        const stopChoice = stopOptions[key] ?? { intent: 'stop', note: '' }
+        const optionsLabel = optionsOpen ? t('options.hide') : t('options.show')
         const toolLabel = call.toolName === '' ? call.callId : call.toolName
         const label = stopping ? t('action.stopping') : t('action.end')
         const accessibleName = (call.nested ? t('action.ariaNested') : t('action.aria'))
@@ -773,6 +916,43 @@ window.__ModuleLoader__.load({
                 ? h('div', { key: 'truncated', className: 'dsh-mb-detail-note' }, t('detail.truncated'))
                 : null,
             ]
+
+        const stopOptionsNode = !optionsOpen
+          ? null
+          : h('div', {
+            key: 'options',
+            className: 'dsh-mb-detail dsh-mb-options',
+            'data-manual-brake-stop-options': '',
+          }, [
+            h('label', { key: 'intent', className: 'dsh-mb-option-field' }, [
+              h('span', { key: 'label' }, t('options.intentLabel')),
+              h('select', {
+                key: 'select',
+                className: 'dsh-mb-select',
+                value: stopChoice.intent,
+                disabled: stopping,
+                onChange: event => updateStopOption(call, { intent: event.target.value }),
+              }, [
+                h('option', { key: 'stop', value: 'stop' }, t('options.intent.stop')),
+                h('option', { key: 'stop-and-retry', value: 'stop-and-retry' }, t('options.intent.stopAndRetry')),
+                h('option', { key: 'do-not-retry', value: 'do-not-retry' }, t('options.intent.doNotRetry')),
+              ]),
+            ]),
+            h('label', { key: 'note', className: 'dsh-mb-option-field' }, [
+              h('span', { key: 'label' }, t('options.noteLabel')),
+              h('input', {
+                key: 'input',
+                type: 'text',
+                className: 'dsh-mb-note-input',
+                value: stopChoice.note,
+                maxLength: 280,
+                disabled: stopping,
+                placeholder: t('options.notePlaceholder'),
+                onChange: event => updateStopOption(call, { note: event.target.value }),
+              }),
+            ]),
+            h('div', { key: 'hint', className: 'dsh-mb-detail-note' }, t('options.applyHint')),
+          ])
 
         const detailNode = !expanded
           ? null
@@ -824,6 +1004,16 @@ window.__ModuleLoader__.load({
               onClick: () => toggleDetail(call),
             }, [h(CodeIcon, { key: 'icon' }), h('span', { key: 'label' }, viewLabel)]),
             h('button', {
+              key: 'options',
+              type: 'button',
+              className: 'dsh-mb-view',
+              title: optionsLabel,
+              'aria-label': optionsLabel + ': ' + toolLabel + ' [' + call.callId + ']',
+              'aria-expanded': optionsOpen ? 'true' : 'false',
+              'data-manual-brake-options': optionsOpen ? 'open' : 'closed',
+              onClick: () => toggleOptions(call),
+            }, [h(OptionsIcon, { key: 'icon' }), h('span', { key: 'label' }, optionsLabel)]),
+            h('button', {
               key: 'end',
               type: 'button',
               className: 'dsh-mb-stop',
@@ -835,6 +1025,7 @@ window.__ModuleLoader__.load({
               onClick: () => stopOne(call),
             }, [h(StopIcon, { key: 'icon' }), h('span', { key: 'label' }, label)]),
           ]),
+          stopOptionsNode,
           detailNode,
         ])
       })

@@ -13,7 +13,7 @@ export const STOP_PATH = `${ROUTE_BASE}/stop`
 export const DETAIL_PATH = `${ROUTE_BASE}/detail`
 export const MODEL_RETRY_PATH = `${ROUTE_BASE}/model-retry`
 
-/** Durable structured identity of a manually ended tool call. */
+/** Durable structured identity of a tool call finalized as stopped at the user's request. */
 export const STOP_ERROR_NAME = 'ManualBrakeStopError'
 export const STOP_ERROR_CODE = 'USER_MANUAL_STOP'
 
@@ -21,7 +21,7 @@ export const STOP_ERROR_CODE = 'USER_MANUAL_STOP'
 export const NOTICE_SOURCE_KIND = 'manual-brake'
 
 /** Model-visible user message that starts the retry turn after a stalled model request is ended. */
-export const MODEL_RETRY_TEXT = 'The previous model request was manually ended by the user because it had not produced any output for a long time. The user asked you to retry it. Retry the model request now using the existing conversation history.'
+export const MODEL_RETRY_TEXT = "A previous main model request produced no new output for a long period and was ended at the user's request. The user explicitly asked you to retry it. Retry the model request now using the existing conversation history."
 
 /** Upper bound for the opaque Session and call identifiers accepted over HTTP. */
 export const MAX_IDENTIFIER_LENGTH = 512
@@ -29,16 +29,49 @@ export const MAX_IDENTIFIER_LENGTH = 512
 /** Upper bound for one context summary, matching DSH's context-summary convention. */
 export const SUMMARY_MAX_CHARS = 120
 
+/** Quote a user-supplied note as a JSON string so newlines and quotes stay inert. */
+function quotedNote(userNote) {
+  return JSON.stringify(userNote)
+}
+
 /**
- * Model-facing failure text for a tool call the user ended.
- * @param {string} toolName - wire name of the ended tool.
- * @returns {string} a self-contained sentence for the tool result and the agent.
+ * Render only the follow-up sentence the user explicitly selected.
+ * @param {string | undefined} intent - structured stop intent.
+ * @returns {string | undefined} requested follow-up statement, if any.
  */
-export function manualStopMessage(toolName) {
+function followUpStatement(intent) {
+  if (intent === 'stop-and-retry') {
+    return 'Requested follow-up: the user explicitly asked to stop this call and retry it. A retry is a new action; do not assume the previous attempt produced no side effects.'
+  }
+  if (intent === 'do-not-retry') {
+    return 'Requested follow-up: the user explicitly asked not to retry this call unless they ask again.'
+  }
+  return undefined
+}
+
+/**
+ * Model-facing failure text for a tool call the user stopped.
+ *
+ * The default text states only observable facts: the user requested a stop,
+ * the per-call signal was fired, and cleanup/side effects are not confirmed.
+ * A reason or a follow-up request appears only when the user explicitly
+ * supplied one in the structured stop request.
+ * @param {string} toolName - wire name of the stopped tool.
+ * @param {{ intent?: string, userNote?: string }} [request] - structured stop request.
+ * @returns {string} a self-contained message for the tool result and the agent.
+ */
+export function manualStopMessage(toolName, request = {}) {
   const name = toolName === '' ? 'the tool' : `"${toolName}"`
-  return `Tool call ${name} was manually ended by the user. Its abort signal fired, and any process it had started was asked to stop. `
-    + 'Treat this call as cancelled by the user: do not assume it completed or that partial side effects were undone, '
-    + 'and do not retry it unless the user explicitly asks.'
+  const parts = [
+    `Tool call ${name} was stopped at the user's request before a usable result was returned.`,
+    'Cancellation is cooperative; cleanup is not confirmed and partial side effects may remain.',
+  ]
+  const followUp = followUpStatement(request?.intent)
+  if (followUp !== undefined) parts.push(followUp)
+  if (typeof request?.userNote === 'string' && request.userNote !== '') {
+    parts.push(`User-supplied reason (quoted): ${quotedNote(request.userNote)}.`)
+  }
+  return parts.join(' ')
 }
 
 /**
@@ -53,31 +86,44 @@ export function boundSummary(summary) {
 }
 
 /**
- * Build the additional, durable context that tells the agent a call was ended by a user action.
+ * Build the additional, durable factual notice for a user-requested stop.
  * The message uses the documented `notice` context form and a merge-extensible source kind.
- * @param {{ toolName: string, callId: string, sessionId: string }} record - ended call identity.
+ * @param {{ toolName: string, callId: string, sessionId: string, stopRequest?: { intent?: string, userNote?: string } }} record - stopped call identity and structured request.
  * @param {() => string} createId - fresh MessageId generator.
  * @returns {object} a UserMessage-shaped context accepted by `additionalContexts`.
  */
 export function manualStopContext(record, createId) {
   const toolName = record.toolName === '' ? 'unknown tool' : record.toolName
+  const request = record.stopRequest
+    ?? record.firstAbort?.request
+    ?? { intent: 'stop' }
+  const userNote = typeof request?.userNote === 'string' && request.userNote !== ''
+    ? request.userNote
+    : undefined
+  const followUp = followUpStatement(request?.intent)
   return {
     id: createId(),
     role: 'user',
     content: [{
       type: 'text',
       text: [
-        '[manual-brake] The user manually ended a running tool call by pressing its End button.',
+        '[manual-brake] Cancellation notice',
         `Tool: ${JSON.stringify(toolName)}`,
         `Call ID: ${JSON.stringify(record.callId)}`,
         `Session: ${JSON.stringify(record.sessionId)}`,
-        'The call\'s abort signal fired, and any process it had started was asked to stop. Treat this call as cancelled by the user. Do not assume it completed, do not assume its partial side effects were undone, and do not retry it unless the user explicitly asks.',
+        'A user stop was requested through manual-brake while this call was active.',
+        'The plugin fired the per-call abort signal and finalized the call as a user-requested stop.',
+        'Process cleanup is not confirmed; partial side effects may remain.',
+        userNote !== undefined
+          ? `User-supplied reason (quoted): ${quotedNote(userNote)}.`
+          : 'User-supplied reason: none.',
+        followUp ?? 'Requested follow-up: none stated.',
       ].join('\n'),
     }],
     source: {
       kind: NOTICE_SOURCE_KIND,
       form: 'notice',
-      summary: boundSummary(`User manually ended ${toolName} (${record.callId})`),
+      summary: boundSummary(`User requested stop for ${toolName} (${record.callId})`),
     },
   }
 }

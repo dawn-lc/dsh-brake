@@ -4,6 +4,66 @@ All notable changes to `dsh-manual-brake` are documented here. The project
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-21
+
+Based on the analysis in `docs/CANCELLATION-NOTICE.md` (stages 1 and 2; stage 3
+error-code contract unification is intentionally not done).
+
+### Changed
+
+- **Factual default cancellation notice.** Plain End now reports only
+  observable facts: the tool call was stopped at the user's request before a
+  usable result was returned; the plugin fired the per-call signal and
+  finalized the result as a user-requested stop; cancellation is cooperative,
+  cleanup is not confirmed, and partial side effects may remain. The old
+  "manually ended by the user by pressing its End button" and unconditional
+  "do not retry it unless the user explicitly asks" wording is removed from
+  both the tool result and the durable notice.
+- **First-abort attribution.** The registry now observes the pre-fusion
+  upstream signal. If it was already aborted at entry or fires before a manual
+  stop, `/stop` returns `409 already_cancelling`; the native DSH cancellation
+  result and wording pass through unchanged, with no manual notice attached.
+  Only `firstAbort.source === 'manual'` finalizes `ManualBrakeStopError` /
+  `USER_MANUAL_STOP`. Listener cleanup is covered by `finish()`/`dispose()`.
+- **Structured stop request.** The `AbortError` reason now carries
+  `reason.stopRequest` (`version: 1`, `requestId`, `origin: 'manual-brake'`,
+  `actor: 'user'`, `intent`, optional `userNote`, `requestedAt`). Its `name`
+  remains `AbortError` and its message stays generic.
+- **Model retry wording.** The explicit model-request retry prompt now states
+  the host-observed long silence as a fact before the user's explicit retry
+  request, rather than phrasing it as an inferred reason.
+
+### Added
+
+- `src/stop-request.js` with `normalizeStopOptions` and `createStopRequest`:
+  optional `intent` (`stop`, `stop-and-retry`, `do-not-retry`) and `note`
+  (string, max 280 UTF-16 code units after trimming). Unknown intents, wrong
+  types, and overlong notes are rejected with `400 invalid_request` before the
+  registry is touched. Missing fields still mean a plain stop; repeated stop
+  requests keep the first request's intent and note.
+- Explicit follow-up rendering: only `stop-and-retry` adds the retry request
+  and side-effect reminder; only `do-not-retry` asks not to retry unless asked
+  again; a supplied note is trimmed and JSON-quoted under
+  `User-supplied reason (quoted):`. With no input the notice says
+  `User-supplied reason: none.` and `Requested follow-up: none stated.`
+- Per-row **Options / 选项** UI in the dock: a select for no follow-up (default)
+  / retry this call / do not retry this call, plus an optional note input
+  capped at 280 characters. Only non-default intent and non-empty note are
+  added to the End request. Localized strings and `already_cancelling`
+  feedback are present in all eight locales.
+- Tests for default vs explicit copy, quoting/escaping and length limits,
+  route validation, upstream-already-aborted and upstream-vs-manual races,
+  manual-first result finalization, listener cleanup, PTC nested context
+  forwarding, and the client locale/DOM-free contract (47 tests total).
+
+### Unchanged
+
+- `ManualBrakeStopError` / `USER_MANUAL_STOP` structured error identity.
+- `/stop` still accepts a body without optional fields; default Client End
+  sends only `sessionId` + `callId`.
+- Full `1.1.0` model-request End & retry path and tool-call View code/live
+  output behavior.
+
 ## [1.1.0] - 2026-12-17
 
 ### Added

@@ -25,7 +25,10 @@ npm pack --dry-run
 2. **Keep cancellation per-call.** Preserve `AbortSignal.any` fusion with the
    upstream signal; never abort the Agent's caller signal from `requestStop`.
    The manual result must keep `ManualBrakeStopError` / `USER_MANUAL_STOP` and
-   attach the `manual-brake` notice in `additionalContexts`.
+   attach the `manual-brake` notice in `additionalContexts`. Keep first-abort
+   attribution: a manual request that loses to an upstream timeout/Agent/parent
+   abort must return `already_cancelling` and never replace the native result.
+   Only `firstAbort.source === 'manual'` may produce `manualStopResult`.
 3. **Keep the user-only boundary.** Stopping a call is a user action in the
    dock and must not be exposed as a model-callable tool.
 4. **Preserve owner-only access.** New routes go through
@@ -34,7 +37,15 @@ npm pack --dry-run
 5. **Be accurate about limits.** Live output is only read from job-backed
    built-in shell calls. Do not claim streaming output for tools that do not
    expose it; cancellation of in-process tools is cooperative.
-6. **Keep model retry turn-level and explicit.** Track only ordinary Agent-step
+6. **Do not infer user intent from a stop request.** Default End copy states
+   only what the plugin can prove: a user-requested stop was registered, the
+   per-call signal fired, the result was finalized as a user-requested stop,
+   and cleanup/side effects are unconfirmed. Retry instructions or a
+   do-not-retry request appear only when the structured stop request
+   explicitly carries `intent: 'stop-and-retry'` or `'do-not-retry'`. Keep
+   `userNote` optional, bounded, trimmed, and quoted as user-supplied text;
+   never turn free text into an unselected intent or motive.
+7. **Keep model retry turn-level and explicit.** Track only ordinary Agent-step
    `llm/stream` requests (no `purpose`, with `sessionId`). Do not emulate a
    request-scoped abort signal or hide the retry message: the supported path is
    `Agent.cancel({ kind: 'user' }, { keepInbox: true })` followed by
@@ -48,6 +59,9 @@ npm pack --dry-run
 - Cover new routes and model/stream behavior with both route tests and a fake
   Host wiring test. Do not label a stalled-stream path live-verified until a
   real stall has been exercised end-to-end.
+- Cover first-abort races, explicit intent/note validation, and factual copy
+  changes in the registry, route, and Host tests; keep the client locale
+  contract in sync with all eight dictionaries.
 - Update `CHANGELOG.md` under `Unreleased` for user-visible changes.
 - Update README (both languages) when usage, limits, metadata or install steps
   change.
