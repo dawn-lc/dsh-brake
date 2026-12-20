@@ -8,9 +8,11 @@ Manual brake for DeepSeek Harness (DSH): stop one running tool call from the
 composer without cancelling the rest of the Agent turn, or end a long-silent
 main model request and ask the Agent to retry it.
 
-A session-scoped **Running tool calls** dock appears directly above the message
-composer while tools are executing. Every call has its own row with **View
-code**, **Options**, and **End** buttons.
+A session-scoped **Running tool calls** dock always stays directly above the
+message composer; it does not hide itself while idle. When nothing is active it
+shows a short neutral note (`No active tool calls or stalled model requests.`).
+Every active call has its own row with **View code**, **Options**, and **End**
+buttons.
 
 - **View code** fetches the call's current code/command on demand, shows it in
   a read-only panel with the full input JSON fallback for non-code tools, and
@@ -92,7 +94,9 @@ No additional npm packages are installed at runtime.
 Parallel calls and nested PTC subcalls each have independent rows and buttons.
 Preparing calls, calls waiting for approval, finished calls and historical
 calls are not listed. A click on a call that settles between a poll and the
-click shows an inline "no longer running" message instead of retrying.
+click shows an inline "no longer running" message instead of retrying. After
+the last row disappears the dock itself remains visible and switches back to
+its idle note; only the activity rows are removed.
 
 6. When a **main** model request has produced no new stream output for 10
    seconds, the dock shows **Stalled model request** with the provider/model,
@@ -243,6 +247,9 @@ the normal transcript when its result commits, not in this live panel.
 - **Tool End makes no model-request or prompt changes** beyond the failed tool
   result and notice context. Only model **End & retry** adds the visible retry
   instruction user message described above.
+- **The dock never auto-hides.** It has no active/idle visibility toggle: with
+  zero calls and zero stalled requests it renders the localized idle note in
+  all eight languages, so its position above the composer is stable.
 
 ## Troubleshooting
 
@@ -268,14 +275,15 @@ npm test
 npm pack --dry-run
 ```
 
-The 47 Node tests cover per-call registry isolation, call-input formatting and
+The 48 Node tests cover per-call registry isolation, call-input formatting and
 bounds, live-output correlation/bounds, signal fusion preserving upstream
 timeout/Agent cancellation, first-abort attribution and listener cleanup,
 factual cancellation copy, explicit intent/note validation and rendering,
 main model-request tracking and idle timing, stream pass-through and cleanup,
 stop-and-retry cancel/follow-up wiring, authenticated route validation, Host
 wiring, real child-process termination, nested PTC-style isolation/context
-attachment, and the client locale/DOM-free contract.
+attachment, and the client locale/DOM-free contract, including a renderer-level
+check that the dock still renders its idle note when nothing is active.
 
 ```text
 index.js                 Host plugin: tool wrapper, model watch + routes

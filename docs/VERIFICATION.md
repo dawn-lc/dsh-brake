@@ -13,8 +13,8 @@ was exercised; live-click evidence recorded under older versions predates the
 
 ```text
 npm test
-ℹ tests 47
-ℹ pass 47
+ℹ tests 48
+ℹ pass 48
 ℹ fail 0
 ```
 
@@ -26,8 +26,8 @@ killed through the wrapper, nested PTC-style isolation with attached notice
 context, the `/detail` route, model-request tracking/idle timing, stream
 pass-through and cleanup, retry route validation, and Host cancel/follow-up
 wiring, first-abort attribution and listener cleanup, factual cancellation
-copy, explicit intent/note validation and rendering, and the client
-locale/DOM-free contract.
+copy, explicit intent/note validation and rendering, the persistent idle dock,
+and the client locale/DOM-free contract.
 
 `npm pack --dry-run` is used before publishing to confirm the package contains
 the runtime files, locale JSON, icon, docs, README files and license, but not
@@ -126,7 +126,7 @@ final checks.
   structured error identity remains `ManualBrakeStopError` /
   `USER_MANUAL_STOP`; stage 3 (unifying with DSH `ABORTED`) was intentionally
   not done.
-- `npm test`: **47 passed, 0 failed**. New coverage: default factual tool
+- `npm test`: **48 passed, 0 failed**. New coverage: default factual tool
   result/notice text (no motive inference, no unconditional "do not retry");
   explicit `stop-and-retry` / `do-not-retry` rendering; JSON-quoted
   `userNote` with whitespace trim, newline/quote escaping and 280/281-char
@@ -137,7 +137,8 @@ final checks.
   body throws; upstream removal on `finish`/`dispose`; PTC nested context
   carrying explicit intent/note; and the client contract with all eight locale
   dictionaries, new option controls, no DOM access, and no stale default
-  payload fields.
+  payload fields; a renderer-level check confirms the dock returns its idle
+  note (not `null`) when there are no active rows.
 - `MODEL_RETRY_TEXT` now states the host-observed long silence as a fact
   before the user's explicit retry request. Existing live-click evidence for
   the model row (1.1.0, DSH `0.3.0-rc.3`) used the earlier wording; the
@@ -156,6 +157,18 @@ final checks.
   performed by the user yet; those paths are covered by automated tests and
   static contract checks only. Do not describe the new options panel as
   visually verified until a real DSH run/screenshot confirms it.
+- Follow-up dock persistence change: `client.js` never returns `null` merely
+  because `calls` and `stalledRequests` are empty; it renders
+  `data-manual-brake-idle` with the localized `dock.idle` text in all eight
+  locales. `npm test` is 48/48 after the renderer-level contract test. After
+  the change, `plugin_manager set_plugin` on `include:manual-brake` returned
+  `application: "applied"`; `include:manual-brake` is `enabled: true,
+  fiberPhase: "active"`, `conversation.input.dock` still lists
+  `manual-brake.active-calls` as `active: true`, and the linked `client.js`
+  contains the idle marker with the old empty-return line absent. A fresh
+  screenshot of the idle dock was not captured by the agent; visual placement
+  in the running page still requires the user's page refresh if HMR has not
+  delivered the changed Client file.
 
 ## 1.1.0 model-request End & retry
 

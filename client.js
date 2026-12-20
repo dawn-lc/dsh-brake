@@ -37,6 +37,7 @@ window.__ModuleLoader__.load({
         'dock.label': 'Running tool calls',
         'dock.title': 'Running tool calls',
         'dock.count': '{count} running',
+        'dock.idle': 'No active tool calls or stalled model requests.',
         'dock.nested': 'Nested',
         'action.end': 'End',
         'action.stopping': 'Stopping…',
@@ -79,6 +80,7 @@ window.__ModuleLoader__.load({
         'dock.label': '运行中的工具调用',
         'dock.title': '运行中的工具调用',
         'dock.count': '{count} 个运行中',
+        'dock.idle': '当前没有运行中的工具调用或无响应的模型请求。',
         'dock.nested': '子调用',
         'action.end': '结束',
         'action.stopping': '正在结束…',
@@ -121,6 +123,7 @@ window.__ModuleLoader__.load({
         'dock.label': '実行中のツール呼び出し',
         'dock.title': '実行中のツール呼び出し',
         'dock.count': '{count} 件実行中',
+        'dock.idle': '実行中のツール呼び出しや応答のないモデルリクエストはありません。',
         'dock.nested': 'ネスト',
         'action.end': '終了',
         'action.stopping': '停止中…',
@@ -163,6 +166,7 @@ window.__ModuleLoader__.load({
         'dock.label': 'Llamadas a herramientas en ejecución',
         'dock.title': 'Llamadas a herramientas en ejecución',
         'dock.count': '{count} en ejecución',
+        'dock.idle': 'No hay llamadas a herramientas activas ni solicitudes al modelo sin respuesta.',
         'dock.nested': 'Anidada',
         'action.end': 'Finalizar',
         'action.stopping': 'Deteniendo…',
@@ -205,6 +209,7 @@ window.__ModuleLoader__.load({
         'dock.label': "Appels d'outils en cours",
         'dock.title': "Appels d'outils en cours",
         'dock.count': '{count} en cours',
+        'dock.idle': "Aucun appel d'outil actif ni requête modèle sans réponse.",
         'dock.nested': 'Imbriqué',
         'action.end': 'Terminer',
         'action.stopping': 'Arrêt…',
@@ -247,6 +252,7 @@ window.__ModuleLoader__.load({
         'dock.label': 'Laufende Tool-Aufrufe',
         'dock.title': 'Laufende Tool-Aufrufe',
         'dock.count': '{count} laufen',
+        'dock.idle': 'Keine aktiven Tool-Aufrufe oder nicht antwortenden Modellanfragen.',
         'dock.nested': 'Verschachtelt',
         'action.end': 'Beenden',
         'action.stopping': 'Wird beendet…',
@@ -289,6 +295,7 @@ window.__ModuleLoader__.load({
         'dock.label': 'Выполняющиеся вызовы инструментов',
         'dock.title': 'Выполняющиеся вызовы инструментов',
         'dock.count': '{count} выполняется',
+        'dock.idle': 'Нет активных вызовов инструментов или не отвечающих запросов к модели.',
         'dock.nested': 'Вложенный',
         'action.end': 'Завершить',
         'action.stopping': 'Остановка…',
@@ -331,6 +338,7 @@ window.__ModuleLoader__.load({
         'dock.label': 'Chamadas de ferramentas em execução',
         'dock.title': 'Chamadas de ferramentas em execução',
         'dock.count': '{count} em execução',
+        'dock.idle': 'Nenhuma chamada de ferramenta ativa ou pedido ao modelo sem resposta.',
         'dock.nested': 'Aninhada',
         'action.end': 'Encerrar',
         'action.stopping': 'Interrompendo…',
@@ -413,6 +421,7 @@ window.__ModuleLoader__.load({
       '.dsh-mb-detail-error{color:var(--dsw-alias-state-error-primary);font-size:12px;line-height:18px}',
       '.dsh-mb-feedback{margin-top:6px;color:var(--dsw-alias-state-error-primary);font-size:12px;line-height:18px;overflow-wrap:anywhere}',
       '.dsh-mb-feedback-ok{color:var(--dsw-alias-label-secondary)}',
+      '.dsh-mb-empty{padding:3px 4px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}',
       '@media (prefers-reduced-motion:reduce){.dsh-mb-stop,.dsh-mb-view{transition:none}}',
     ].join('')
 
@@ -883,7 +892,6 @@ window.__ModuleLoader__.load({
       }, [calls, viewKeys])
 
       const stalledRequests = requests.filter(request => request.idleMs >= MODEL_IDLE_MS)
-      if (calls.length === 0 && stalledRequests.length === 0 && feedback === null) return null
 
       const itemNodes = calls.map(call => {
         const key = callKey(call)
@@ -1100,7 +1108,12 @@ window.__ModuleLoader__.load({
               : h('span', { key: 'count', className: 'dsh-mb-count' }, t('dock.count', { count: calls.length })),
           ]),
           allNodes.length === 0
-            ? null
+            ? h('div', {
+              key: 'idle',
+              className: 'dsh-mb-empty',
+              role: 'status',
+              'data-manual-brake-idle': '',
+            }, t('dock.idle'))
             : h('div', { key: 'items', className: 'dsh-mb-items' }, allNodes),
           feedback === null
             ? null

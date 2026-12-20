@@ -16,6 +16,7 @@ const NEW_KEYS = [
   'options.notePlaceholder',
   'options.applyHint',
   'toast.alreadyCancelling',
+  'dock.idle',
 ]
 
 function loadClient() {
@@ -26,10 +27,12 @@ function loadClient() {
   vm.runInNewContext(source, sandbox, { filename: 'client.js' })
   const fakeReact = {
     Fragment: Symbol('Fragment'),
-    createElement() { return null },
+    createElement(type, props, ...children) {
+      return { type, props: props ?? {}, children }
+    },
     useEffect() {},
-    useRef() { return { current: null } },
-    useState() { return [undefined, () => {}] },
+    useRef(initial) { return { current: initial } },
+    useState(initial) { return [initial, () => {}] },
   }
   const exported = definition.factory(name => {
     if (name === 'react') return fakeReact
@@ -87,6 +90,30 @@ test('client registers the supported DOM-free dock with complete localized optio
   assert.ok(client.dictionaries.zh['toast.alreadyCancelling'].length > 0)
 })
 
+test('dock stays rendered with a localized idle note when nothing is active', () => {
+  const client = loadClient()
+  const tree = client.registration.renderer({
+    sessionId: 'session-one',
+    t: (key, params) => {
+      let value = client.dictionaries.en[key] ?? key
+      if (params !== undefined) {
+        for (const [name, replacement] of Object.entries(params)) {
+          value = value.replace('{' + name + '}', String(replacement))
+        }
+      }
+      return value
+    },
+  })
+  assert.ok(tree !== null && typeof tree === 'object')
+  const serialized = JSON.stringify(tree)
+  assert.ok(serialized.includes('"data-manual-brake-idle":""'))
+  assert.ok(serialized.includes(client.dictionaries.en['dock.idle']))
+  assert.equal(serialized.includes('"data-manual-brake-model"'), false)
+  assert.equal(serialized.includes('"data-manual-brake-call"'), false)
+  assert.equal(serialized.includes('"data-manual-brake-state"'), false)
+  assert.equal(source.includes('if (calls.length === 0 && stalledRequests.length === 0 && feedback === null) return null'), false)
+})
+
 test('client keeps its own React subtree and explicit stop options without DOM access', () => {
   const banned = [
     'querySelector',
@@ -113,6 +140,8 @@ test('client keeps its own React subtree and explicit stop options without DOM a
     'maxLength: 280',
     "t('options.hide')",
     "t('toast.alreadyCancelling')",
+    "t('dock.idle')",
+    'data-manual-brake-idle',
     'stopToolCall(call.sessionId, call.callId, stopOptions[key]',
   ]) {
     assert.equal(source.includes(token), true, `missing client UI token: ${token}`)

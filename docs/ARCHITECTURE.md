@@ -90,7 +90,10 @@ owns only the session-scoped dock.
 
 - Registered as a `conversation.input.dock` list entry
   (`id: manual-brake.active-calls`, `order: 40`) with the plugin's own locale
-  namespace.
+  namespace. The entry is always rendered and never auto-hides; when there are
+  no active calls and no stalled model requests it shows a localized idle note
+  (`No active tool calls or stalled model requests.`) instead of returning
+  `null`.
 - Polls `/status` every 250 ms, filters by the slot's standard `sessionId`
   prop, and renders one full-width row per active call. A failed poll keeps
   the last confirmed list. Active main model requests are filtered separately;

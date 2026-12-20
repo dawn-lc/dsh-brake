@@ -51,10 +51,15 @@ error-code contract unification is intentionally not done).
   capped at 280 characters. Only non-default intent and non-empty note are
   added to the End request. Localized strings and `already_cancelling`
   feedback are present in all eight locales.
+- **Always-visible dock:** the session-scoped `conversation.input.dock` entry
+  no longer returns `null` when idle. With no active calls or stalled model
+  requests it stays rendered and shows a localized idle note in all eight
+  languages; only the activity rows are removed when calls settle.
 - Tests for default vs explicit copy, quoting/escaping and length limits,
   route validation, upstream-already-aborted and upstream-vs-manual races,
   manual-first result finalization, listener cleanup, PTC nested context
-  forwarding, and the client locale/DOM-free contract (47 tests total).
+  forwarding, and the client locale/DOM-free contract including the idle-dock
+  render check (48 tests total).
 
 ### Unchanged
 

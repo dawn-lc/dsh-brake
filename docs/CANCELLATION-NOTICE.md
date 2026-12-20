@@ -22,7 +22,7 @@
 - 客户端每行新增 **选项 / Options**：可选择“不指定（默认）/ 重试这次调用 / 不要重试这次调用”，并填写可选备注；只有显式非默认意图与非空备注才随 End 发送，八种语言均有对应 UI 文案。默认 End 请求体仍只有 `sessionId` 与 `callId`。
 - 只有显式 `stop-and-retry` 才出现“用户明确要求停止并重试，重试是新动作、前次副作用仍未确认”；只有显式 `do-not-retry` 才出现“用户明确要求除非再问否则不要重试”。备注作为 `User-supplied reason (quoted)` 原文引用；无备注时为 `User-supplied reason: none.`。默认无后续意图时为 `Requested follow-up: none stated.`。
 - `MODEL_RETRY_TEXT` 同步改为先陈述宿主观察到的长静默事实，再陈述用户明确请求重试，避免因果口吻。
-- 结果码 `ManualBrakeStopError` / `USER_MANUAL_STOP` **保持不变**（未执行“结果码统一”的第三步）。`npm test` 在 1.2.0 为 47 项通过；测试覆盖默认/显式文案、`userNote` 转义与限长、矩阵式 `/stop` 校验、上游已中止与上游竞态、manual 先触发后工具抛错、监听清理，以及 PTC 嵌套上下文转发。
+- 结果码 `ManualBrakeStopError` / `USER_MANUAL_STOP` **保持不变**（未执行“结果码统一”的第三步）。`npm test` 在 1.2.0 为 48 项通过；测试覆盖默认/显式文案、`userNote` 转义与限长、矩阵式 `/stop` 校验、上游已中止与上游竞态、manual 先触发后工具抛错、监听清理，PTC 嵌套上下文转发，以及停靠条空闲时常驻显示的契约。
 
 ## 当前实现
 
@@ -185,7 +185,7 @@ const stopRequest = {
 - first-abort：上游先已中止或先于 `/stop` 触发时，`/stop` 返回冲突，不覆盖原生取消、不注入 manual notice；manual 先触发才产生手动结果。
 - manual 先触发后工具自身失败：不声称 abort 是根因；清理监听无泄漏。
 - PTC 嵌套子调用仍通过 `additionalContexts` 向拥有者传递同一结构化事实。
-- 原有测试中写死旧文案的断言（如 [`test/brake.test.js`](../test/brake.test.js)、[`test/host.test.js`](../test/host.test.js)）随文案更新；改动前基线为 31 项，1.2.0 落地后为 47 项通过。
+- 原有测试中写死旧文案的断言（如 [`test/brake.test.js`](../test/brake.test.js)、[`test/host.test.js`](../test/host.test.js)）随文案更新；改动前基线为 31 项，1.2.0 落地后为 48 项通过。
 
 ## 相关文档
 
