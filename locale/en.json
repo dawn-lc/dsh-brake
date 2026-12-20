@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Manual brake for tool calls and model requests",
-    "description": "Adds a DOM-free dock above the composer for active tool calls and stalled model requests. Each dispatched call has View code/live output, End, and Options: plain End stops only that call with a neutral factual notice, while Options can explicitly send Retry this call, Do not retry, or a short quoted note. First-abort attribution rejects a late manual stop when upstream cancellation already won. When a main model request has produced no new output for 10 seconds, a separate End & retry button cancels the current turn and queues an explicit retry turn with the existing history. Tool cancellation is cooperative; live output is available only for job-backed built-in bash/pwsh."
+    "description": "Stops one running tool call without cancelling the rest of the turn, or ends a long-silent main model request and asks the agent to retry. The dock stays visible above the message box, with View code, live output for built-in shell tools, neutral End notices, and Options for an explicit retry preference or short note."
   }
 }

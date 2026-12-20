@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Manuelle Bremse für Tool-Aufrufe und Modellanfragen",
-    "description": "Fügt ein DOM-freies Dock über dem Eingabefeld für aktive Tool-Aufrufe und nicht antwortende Modellanfragen hinzu. Jeder gestartete Aufruf hat Code/Live-Ausgabe anzeigen, Beenden und Optionen: Ein normales Beenden stoppt nur diesen Aufruf mit einem neutralen Sachhinweis; Optionen können ausdrücklich „Diesen Aufruf erneut versuchen“, „Nicht erneut versuchen“ oder eine kurze zitierte Notiz senden. Die Zuordnung des ersten Abbruchs lehnt einen verspäteten manuellen Stopp ab, wenn die vorgelagerte Stornierung bereits gewonnen hat. Wenn eine Haupt-Modellanfrage 10 Sekunden lang keine neue Ausgabe liefert, bricht eine separate Schaltfläche Beenden & erneut versuchen den aktuellen Zug ab und reiht mit dem vorhandenen Verlauf einen ausdrücklichen Wiederholungszug ein. Die Abbruchbehandlung von Tools ist kooperativ; Live-Ausgabe gibt es nur für Job-gestützte integrierte bash/pwsh."
+    "description": "Beendet einen laufenden Tool-Aufruf, ohne den Rest des Zugs abzubrechen, oder beendet eine lange stumme Haupt-Modellanfrage und bittet den Agenten um einen neuen Versuch. Die Leiste bleibt über dem Eingabefeld sichtbar: Code ansehen, Live-Ausgabe für integrierte Shells, neutrale Hinweise beim Beenden und Optionen für einen ausdrücklichen Wiederholungswunsch oder eine kurze Notiz."
   }
 }

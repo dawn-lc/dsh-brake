@@ -10,45 +10,42 @@ Security fixes are provided for the latest published `1.x` release of
 Please report security issues privately using GitHub's
 [private vulnerability reporting](https://github.com/dawn-lc/dsh-manual-brake/security/advisories/new).
 Do not open a public issue for a suspected vulnerability, and do not include
-API keys, tokens, user prompts or full command output in reports.
+API keys, tokens, user prompts, or full command output in reports.
 
 Include the DSH version, OS, `dsh-manual-brake` version, a minimal description
-of impact and reproduction steps. You can expect an initial response within a
+of impact, and reproduction steps. You can expect an initial response within a
 reasonable best-effort window; this is a volunteer-maintained project.
 
-## Security model
+## Security commitments
 
-- The Host registers exact Fetch routes under `/api/local/dsh-manual-brake`
-  through DSH's shared Connection carrier, which only admits owner peers.
-  Unauthenticated or non-owner requests are rejected before the handlers run.
-- `/status` returns active call metadata for the current Host.
-  `/detail` returns code/input and available live output for one active call.
-  `/stop` validates optional `intent` (one of `stop`, `stop-and-retry`,
-  `do-not-retry`) and optional `note` (string, at most 280 UTF-16 code units
-  after trimming) and aborts one call's per-call signal only when manual wins
-  first-abort attribution; an upstream cancellation that already won returns
-  `409 already_cancelling`. `/model-retry` matches one active
-  main model request by `sessionId` + `requestId`, then cancels its Agent turn
-  and queues the retry follow-up. The call routes validate a bounded
-  `sessionId` + `callId`; the model route validates a bounded
-  `sessionId` + `requestId`.
-- The plugin makes no external network requests and stores no credentials,
-  configuration or session data on disk. Active-call records exist only in the
-  Host process while calls run. An explicit stop `note` and `intent` are
-  rendered into the model-visible tool result and durable notice context, so
-  they become part of the DSH conversation history just like any user message.
-  The note is bounded, trimmed, and JSON-quoted as user-supplied text.
-- The controls are user-only UI. No model-callable tool is registered for
-  stopping other tool calls or retrying model requests.
-- Cancellation is cooperative for same-process tools. The Agent turn's caller
-  signal is not aborted by the tool-call stop path. Model **End & retry**
-  intentionally calls the public `Agent.cancel({ kind: 'user' }, { keepInbox:
-  true })` on the selected live Session's running Agent, then queues a visible
-  retry user message; it can only be triggered by the owner-authenticated UI
-  and cannot target an idle, foreign or missing Agent.
-- A manual stop does not claim to prove the cause of every tool-internal error
-  or that cleanup completed. First-abort attribution only decides which
-  cancellation result the plugin may finalize; it is not a security boundary.
+- **Local only.** The plugin runs inside DSH, makes no external network
+  requests, and uses only the local connection to the DSH host. It writes no
+  configuration, credentials, or call records to disk. Active call state is
+  kept in the current DSH process memory and is cleared on restart.
+- **Owner-only controls.** The dock's controls are available through the local
+  DSH interface to the owner of that DSH instance. They are not exposed as
+  model-callable tools. The plugin adds no privilege beyond the DSH owner's
+  existing authority.
+- **No new runtime dependencies.** The package requires no additional npm
+  packages at runtime.
+- **Bounded, local call data.** The dock reads active-call metadata, the call's
+  code/input, and available live output only for the current DSH session. This
+  information stays on the local host.
+- **Explicit notes are conversation content.** An intent or note you enter in
+  **Options** is included in the model-visible tool result and notice, and
+  therefore becomes part of the DSH conversation history. It is treated like a
+  message you sent. Notes are limited to 280 characters, trimmed, and quoted as
+  user-supplied text, but they are not redacted. Do not put secrets in a note.
+- **Cancellation is cooperative.** A tool stop is a request delivered to that
+  call; it does not forcibly terminate in-process JavaScript and does not prove
+  that cleanup completed. Model **End & retry** cancels the selected running
+  agent turn and queues a visible retry message; it cannot target an idle,
+  foreign, or missing agent.
+
+The technical security model (authenticated routes, input validation, data
+boundaries, and owner-only access) is documented in
+[docs/DESIGN.md §8](docs/DESIGN.md#8-安全设计). Implementation details are not
+repeated here.
 
 ## Out of scope
 
@@ -56,5 +53,5 @@ reasonable best-effort window; this is a volunteer-maintained project.
   reported to their maintainers.
 - A user who can already act as the DSH owner peer can use the same controls as
   the UI; this plugin adds no privilege beyond that owner authority.
-- Tools that ignore `AbortSignal` may continue running; that is a limitation of
-  cooperative cancellation, not a sandbox bypass provided by this plugin.
+- Tools that ignore a stop request may continue running. That is a limitation
+  of cooperative cancellation, not a sandbox bypass provided by this plugin.

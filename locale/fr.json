@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Frein manuel pour les appels d'outils et les requêtes modèle",
-    "description": "Ajoute un dock sans DOM au-dessus du compositeur pour les appels d'outils actifs et les requêtes modèle sans réponse. Chaque appel distribué dispose de Voir le code/sortie en direct, Arrêter et Options : Arrêter par défaut ne fait qu'arrêter cet appel avec un avis neutre et factuel ; Options peut envoyer explicitement Réessayer cet appel, Ne pas réessayer, ou une courte note citée. L'attribution du premier abandon rejette un arrêt manuel tardif si l'annulation amont a déjà gagné. Quand une requête modèle principale ne produit aucune nouvelle sortie pendant 10 secondes, un bouton distinct Arrêter et réessayer annule le tour courant et met en file un tour de nouvelle tentative explicite avec l'historique existant. L'arrêt des outils est coopératif ; la sortie en direct n'est disponible que pour bash/pwsh intégrés basés sur un Job."
+    "description": "Arrête un appel d'outil en cours sans annuler le reste du tour, ou met fin à une requête modèle principale restée longtemps silencieuse et demande à l'agent de réessayer. La barre reste visible au-dessus du champ de message : consultation du code, sortie en direct pour les shells intégrés, avis neutres à l'arrêt et options pour indiquer explicitement une préférence de nouvelle tentative ou une courte note."
   }
 }

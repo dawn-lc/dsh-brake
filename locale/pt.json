@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Freio manual para chamadas de ferramenta e pedidos ao modelo",
-    "description": "Adiciona uma doca sem DOM acima do compositor para chamadas de ferramenta ativas e pedidos ao modelo sem resposta. Cada chamada despachada tem Ver código/saída ao vivo, Encerrar e Opções: Encerrar por padrão apenas para essa chamada com um aviso neutro de fatos; Opções pode enviar explicitamente Repetir esta chamada, Não repetir ou uma nota curta citada. A atribuição do primeiro aborto rejeita uma parada manual tardia se o cancelamento a montante já venceu. Quando um pedido principal ao modelo fica 10 segundos sem produzir saída nova, um botão separado Encerrar e tentar novamente cancela o turno atual e coloca na fila um turno explícito de nova tentativa com o histórico existente. O cancelamento de ferramentas é cooperativo; a saída ao vivo só está disponível para bash/pwsh integrados baseados em Job."
+    "description": "Interrompe uma chamada de ferramenta em execução sem cancelar o restante do turno, ou encerra um pedido principal ao modelo que ficou muito tempo sem resposta e pede ao agente que tente novamente. A barra fica sempre visível acima da caixa de mensagem, com visualização do código, saída ao vivo para shells integrados, avisos neutros ao encerrar e opções para indicar explicitamente se deve repetir ou adicionar uma nota curta."
   }
 }

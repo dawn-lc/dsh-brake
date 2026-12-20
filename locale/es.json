@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Freno manual para llamadas a herramientas y solicitudes al modelo",
-    "description": "Añade un muelle sin DOM sobre el compositor para llamadas a herramientas activas y solicitudes al modelo sin respuesta. Cada llamada despachada tiene Ver código/salida en vivo, Finalizar y Opciones: Finalizar por defecto solo detiene esa llamada con un aviso neutral de hechos; Opciones puede enviar explícitamente Reintentar esta llamada, No reintentar o una nota corta citada. La atribución del primer aborto rechaza una parada manual tardía si la cancelación ascendente ya ganó. Cuando una solicitud principal al modelo no produce salida nueva durante 10 segundos, un botón separado Finalizar y reintentar cancela el turno actual y encola un turno de reintento explícito con el historial existente. La cancelación de herramientas es cooperativa; la salida en vivo solo está disponible para bash/pwsh integrados respaldados por un Job."
+    "description": "Permite detener una llamada de herramienta en ejecución sin cancelar el resto del turno, o finalizar una solicitud principal al modelo que lleva mucho tiempo sin respuesta y pedir al agente que lo reintente. La barra permanece visible sobre el cuadro de mensaje, con vista del código, salida en vivo para las shell integradas, avisos neutrales al finalizar y opciones para indicar expresamente si reintentar o añadir una nota breve."
   }
 }

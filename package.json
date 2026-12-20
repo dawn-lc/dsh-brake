@@ -1,7 +1,7 @@
 {
   "name": "dsh-manual-brake",
   "version": "1.2.0",
-  "description": "Stops a running DeepSeek Harness tool call on demand with neutral factual notices and explicit retry-intent/note options, or ends a stalled main model request after 10 seconds of silence and queues an explicit retry turn.",
+  "description": "Adds a dock above the message box to stop one running DeepSeek Harness tool call without cancelling the rest of the turn, or to end a long-silent main model request and ask the agent to retry.",
   "type": "module",
   "main": "./index.js",
   "author": {
