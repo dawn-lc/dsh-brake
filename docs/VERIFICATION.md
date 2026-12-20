@@ -49,8 +49,10 @@ excluding tests and local scratch.
 
 - `plugin_manager list_plugins` reported `include:manual-brake` with
   `enabled: true`, `fiberPhase: "active"`, and `patchId: "manual-brake"`.
-  The Desktop profile dependency was `link:D:/code/dsh-manual-brake`; the linked
-  package reported version `1.2.0`.
+  During the workspace load checks, the Desktop profile dependency was
+  `link:D:/code/dsh-manual-brake` and the linked package reported version
+  `1.2.0`. After publication the profile was switched to the npm release; see
+  [Release verification](#release-verification-2026-12-21).
 
 ## Live user-click tests
 
@@ -143,6 +145,57 @@ controls in the real DSH UI. No CUA/operator automation was used.
   automated tests and static/linked-file checks only. The options panel should
   not be described as visually verified until a real DSH click or screenshot
   confirms it.
+
+## Release verification (2026-12-21)
+
+- **Git and CI.** `main` was pushed from `60ee935` to `d444982`
+  (`Separate user documentation from the single design document`), and the
+  GitHub Actions `CI` run for that push completed with conclusion `success`
+  (run id `50661778407`). An annotated tag `v1.2.0` points to `d444982`
+  (tag object `265eea4e698a09b22d7c03cdd5b312a75cafb753`) and is present on
+  `origin`.
+- **GitHub Release.** `dsh-manual-brake 1.2.0` was published at
+  `https://github.com/dawn-lc/dsh-manual-brake/releases/tag/v1.2.0`
+  (`isDraft: false`, `isPrerelease: false`, `targetCommitish: "main"`). The
+  first `gh release create --target d444982` call failed with HTTP 422 because
+  the tag already existed; creating the release from the existing tag without
+  `--target` succeeded.
+- **npm.** `npm publish --access public --registry=https://registry.npmjs.org/`
+  published `dsh-manual-brake@1.2.0` from commit `d444982` after browser
+  authentication. The registry reports:
+
+  ```text
+  version = '1.2.0'
+  dist-tags.latest = '1.2.0'
+  dist.tarball = 'https://registry.npmjs.org/dsh-manual-brake/-/dsh-manual-brake-1.2.0.tgz'
+  ```
+
+  The publish output listed 27 tarball files, shasum
+  `0f8dd51ca726b186f90d1aafa5b4870ac6c3c4af`, including
+  `docs/DESIGN.md`, `docs/VERIFICATION.md`, both READMEs, and the runtime
+  modules. The initial `npm view` calls right after publish still returned
+  `1.1.0`; after registry propagation they returned `1.2.0` and `latest:
+  1.2.0`.
+- **Installed release package.** The Desktop profile was switched from the
+  workspace link to the published package: `plugin_manager remove_bundle`
+  removed the `link:D:/code/dsh-manual-brake` dependency, then
+  `plugin_manager install_bundle` with `dsh-manual-brake@1.2.0` reported
+  `+ dsh-manual-brake 1.2.0` and `application: "applied"`. The profile
+  dependency is now `"dsh-manual-brake": "1.2.0"`; the installed package
+  resolves to `C:\Users\dawnlc\.dsh\profiles\desktop\node_modules\dsh-manual-brake`
+  (not the workspace link) and reports version `1.2.0` with the new package
+  description. The installed files include `docs/DESIGN.md`,
+  `docs/VERIFICATION.md`, `src/stop-request.js`, and the idle-dock marker in
+  `client.js`; the removed old architecture/analysis files are absent.
+- **Loaded plugin after switch.** `plugin_manager list_plugins` showed
+  `include:manual-brake` with `enabled: true`, `fiberPhase: "active"`,
+  `moduleName: "dsh-manual-brake"`, `patchId: "manual-brake"`. Live
+  `cordis_inspect` of `conversation.input.dock` still listed
+  `{id: "manual-brake.active-calls", order: 40, priority: 0, active: true}`.
+- **Still not live-clicked on 1.2.0:** the **Options** panel, the new factual
+  copy in a real transcript, an upstream-vs-manual cancellation race, and an
+  idle-dock screenshot remain unverified in a real UI click. The published
+  package load check above does not change that.
 
 ## Version compatibility audit (rc.4)
 
