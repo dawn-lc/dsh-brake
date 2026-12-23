@@ -245,6 +245,11 @@ Cancellation is cooperative; cleanup is not confirmed and partial side effects m
   注册为 Job，所以 `src/live-output.js` 从 Job 输出环读取
   `jobs.readAt`；按 Session 所有者、工具类型、精确命令 label 与开始时间匹配到
   当前活动调用，只保留最近 32,768 个字符（约 32 KiB）并报告截断/丢失。
+- DSH 0.4 把内置前台 shell 调用注册为 `attached: true` 的前台 Job；UI Job
+  列表和模型 `job_list` 工具会过滤它们，但原始 `JobRegistry.list(caller)` 仍
+  返回当前所有者名下的 attached Job。`readLiveToolOutput` 直接读取这个原始
+  列表，并继续按 `kind`/`label`/`startedAt` 匹配，不调用 `detach()`、不改变
+  Job 的可见性，也不订阅 `JobEvent`（因此无须处理新增的 `detached` 事件变体）。
 - 其他工具返回 `{ available: false }`，面板说明原因；这类工具的输出在普通对话
   记录中提交后可见。不能靠读取终端卡片 DOM 来假装提供实时输出。
 
@@ -464,8 +469,8 @@ DSH `0.3.0-rc.4`。
 
 - **阶段 3（独立决策）：** 是否增加与 DSH 标准 `ABORTED` 的互操作、结构化
   “既是取消又是 manual-brake 用户请求停止”的字段，或向上游提议原生逐调用取消
-  接口。当前仍需 per-call wrapper，因为 DSH `0.3.0-rc.4` 公开的 `tools/execute`
-  合同没有逐调用取消服务。
+  接口。当前仍需 per-call wrapper，因为 DSH `0.3.0-rc.4` 与
+  `0.4.0-alpha.1` 公开的 `tools/execute` 合同都没有逐调用取消服务。
 - 不根据调用耗时、工具名、End 点击次数或用户沉默推测动机；不把自由文本改写为
   更强命令。
 - 设计测试矩阵（已落地于 `test/`）：默认/显式文案；`stop-and-retry` 与
@@ -473,10 +478,11 @@ DSH `0.3.0-rc.4`。
   类型；`/stop` 校验矩阵；上游已中止/上游竞态/manual 先触发后工具抛错；监听
   清理；PTC 嵌套上下文；Client 八语言与无 DOM 契约；空闲停靠条渲染。
 
-## 10. DSH 版本影响审计摘要（rc.4）
+## 10. DSH 版本兼容性审计摘要
 
 原审计文件 `docs/DSH-TOOL-CALL-IMPACT.md` 并入本节；它记录的是兼容性调查事实，
-不改变运行时行为。
+不改变运行时行为。§10.1–§10.4 是 0.3.0-rc.4 的原始审计；§10.5 记录 1.3.0 对
+DSH 0.4.0-alpha.1 的适配。
 
 ### 10.1 基线
 
@@ -487,9 +493,11 @@ DSH `0.3.0-rc.4`。
   （2026-12-17T12:17:16.542Z）也指向 rc.4。
 - 对照标签：`dsh-v0.3.0-rc.2`（`3c8592f5...`）、`rc.3`（`181d6850...`）、
   `rc.4`（`22a53e17...`）。semver 实测 `^0.3.0-rc.2` 接受 rc.2/rc.3/rc.4，
-  不接受 `0.4.0-rc.1`；`engines.dsh` 保持 `^0.3.0-rc.2`。
+  不接受 `0.4.0-rc.1`；**在 rc.4 审计时期** `engines.dsh` 保持
+  `^0.3.0-rc.2`（1.3.0 已扩展，见 §10.5）。
 - 审计基线为插件 1.1.0（`main` @ `60ee935`）。1.2.0 只改取消提示、归因与显式
-  停止选项，没有改这里审计的工具执行/取消管线依赖点。
+  停止选项，没有改这里审计的工具执行/取消管线依赖点。1.3.0 随后扩展了
+  `engines.dsh` 并针对 0.4.0-alpha.1 做了适配（§10.5）。
 
 ### 10.2 rc.4 改了什么
 
@@ -533,7 +541,7 @@ DSH `0.3.0-rc.4`。
 
 ### 10.4 审计时期的验证与边界
 
-- 审计时期 `npm test`：31 项通过、0 失败、0 跳过（1.2.0 现为 48 项，见
+- 审计时期 `npm test`：31 项通过、0 失败、0 跳过（1.3.0 现为 49 项，见
   [VERIFICATION.md](VERIFICATION.md)）。
 - 独立冒烟：用 rc.4 允许的无 `description` 参数
   `{ command: 'echo rc4-omitted-description', run_in_background: false }` 驱动
@@ -550,6 +558,75 @@ DSH `0.3.0-rc.4`。
   upstream tags 并限定路径做相邻 diff；对照安装源码确认 `description` 可选性、
   最终模型 schema 与 Job identity；运行测试与无 `description` 的 Bash 导出函数
   冒烟。
+
+### 10.5 DSH 0.4.0-alpha.1 适配（1.3.0）
+
+**基线。** 2026-12-24 安装的 Desktop、desktop-runtime 与 `@deepseek-ai/dsh`
+CLI 均为 `0.4.0-alpha.1`；此时 npm registry 的 `@deepseek-ai/dsh` `latest`
+仍是 `0.3.0-rc.4`。`dsh-manual-brake@1.2.0` 的
+`engines.dsh: ^0.3.0-rc.2` 不接受 0.4.0-alpha.1，profile 启动时将其判为
+`incompatible-version` 并拒绝加载（`include:manual-brake` 不在活动列表中，
+`conversation.input.dock` 也没有插件 occupant）。这是唯一导致 1.2.0 在 0.4 上
+不可用的断点。
+
+**版本声明。** 1.3.0 将 `engines.dsh` 改为
+`^0.3.0-rc.2 || ^0.4.0-alpha.1`：保留已验证的 0.3 线，并接受 0.4.0-alpha.1 及
+同一 minor 线内后续 0.4 版本。DSH 0.4.0-alpha.1 的插件管理器实测接受该范围，
+工作区链接版本加载为 `1.3.0`。未为旧版本申请版本豁免，也没有放宽到未验证的
+0.5 线。
+
+**升级指南核对。** 读取已安装
+`D:\DeepSeek Harness\resources\app.asar\dsh\node_modules\@deepseek-ai\dsh\docs\upgrade-guide`
+中从 0.3.0-rc.4 到 0.4.0-alpha.1 的相邻指南：
+
+- `job-registry-detach`：`JobRegistry` 新增抽象 `detach()`，`JobEvent` 新增
+  `detached` 变体，前台 shell Job 以 attached 形式注册。插件不继承
+  `JobRegistry`、不穷举 `JobEvent`、也不调用 `detach()`；它只读原始
+  `jobs.list(caller)` 与 `jobs.readAt()`，并继续支持 attached 前台 Job（见
+  §3.6）。新增回归测试确认带 `attached: true` 的 Job 仍被正确匹配。
+- `cordis-event-options`：监听器第三个参数 `prepend` 不再接受布尔简写。插件只
+  用 `ctx.on(name, handler)` 注册 `tools/execute` 与 `llm/stream`，没有传入第三
+  参数。
+- `cordis-associate-colon`：关联服务键由 `.` 改为 `:`，属性访问保持点号。插件
+  Host `inject` 只有 `['tools', 'connection']`，脚本使用 `ctx.connection.fetch`
+  与 `ctx.get('agents')` / `ctx.get('jobs')`，没有关联服务键字符串需要迁移。
+- `agent-carrier`、`agent-request-finish-event`、`auxiliary-models`：
+  插件不使用 `agentCarrier` 导出、不监听 `agent/request-error`、也不配置标题/
+  Timeline 辅助模型；主模型观察使用未改签名的 `llm/stream`。
+- 其余 0.4 指南（workspace 环境/身份、pi-ai 目录、subagent、new-file-preview、
+  compaction、forge/worktree、session directory readers、SSH 等）不涉及本插件的
+  服务、事件、配置或槽位，未据此改代码。
+
+**源码核对结果。**
+
+| 插件依赖点 | 0.4.0-alpha.1 实际情况 | 1.3.0 处理 |
+| --- | --- | --- |
+| `tools/execute` wrapper | `ToolDispatchExecution.signal` 仍可由 wrapper 替换；pipeline 在调用工具体前再次将其与捕获的 caller signal 融合，`additionalContexts`/`error.info` 结果通道未变 | 无需改 wrapper 逻辑；实际探针确认调用被跟踪 |
+| `llm/stream` 观察 | 事件签名仍为 `(options, next)`，`GenerateOptions.purpose` 仍可省略，`sessionId` 仍携带 | 无需改模型请求跟踪 |
+| Agent End & retry | `Agent.status` 仍为 `running`/`idle`；`cancel({ kind: 'user' }, { keepInbox: true })` 与 `followup(message)` 仍在；`AgentCancelCause` 仍有 `user` | 无需改调用，Host 测试继续通过 |
+| Client 槽位与本地化 | `conversation.input.dock` 仍是输入框上方的 session list 槽位，`ctx.slots.inject/register` 用法不变；`locale.register(ns, dictionaries)` 仍支持八语言字典对象，`t` 仍为标准 prop | 无代码改动；实际 occupant 为 active |
+| Client 样式 token | `--dsh-composer-side-clearance`、`--dsh-composer-card-max-width`、`--dsh-composer-dock-inset`、`--dsw-elevation-panel`、`--dsw-specific-menu`、`--dsw-radius-lg` 等仍存在于 0.4 客户端样式/主题中 | 无布局改动 |
+| 实时输出 Job | 0.4 前台 `bash`/`pwsh` 以 `attached: true` 注册；原始 `jobs.list(caller)` 仍返回它们，UI roster 与模型 `job_list` 才过滤；`jobIdentity` 的 `kind`/`label: args.command` 与 `readAt` 未变 | 读取原始列表的现有逻辑继续有效；新增 attached Job 回归测试 |
+
+**运行时探针。** 在真实 DSH 0.4.0-alpha.1 实例上，临时在 Host 插件与模型观察
+模块写入本地探针日志（验证后已从运行时代码移除），然后执行一个内置 `pwsh`
+调用（先输出一行，再等待约 1.6 秒）。探针结果显示：
+
+- `tools/execute` 观察到了这次 `pwsh` 调用（call id
+  `call_00_ywg3eipk1q1eh4zl10s2akml`）；
+- 约开始后 0.7 秒，原始 `jobs.list(session)` 中已有匹配的
+  `kind: "pwsh"`、`attached: true` Job（id `pwsh-f3ac1def9c9c49fe`），
+  `readLiveToolOutput` 返回长度为 24 的早期输出，包含
+  `manual-brake-0.4-early`，未被截断；
+- `llm/stream` 观察到了当前会话主模型请求的开始与结束（探针窗口内 6 次开始、
+  5 次结束，最后一次在本轮仍在进行）。
+
+**验证边界。** 这是带临时探针的真实运行时核对，不是 DSH 界面的人工点击或截图；
+探针日志在最终提交与发布前被删除，未成为运行时功能。0.4 上的 **Options**
+实机点击、真实取消竞态与停靠条截图仍未单独进行，沿用
+[VERIFICATION.md](VERIFICATION.md) 的通用未验证列表。安装的其他第三方插件
+（如 `dsh-fingerprint-lab`、`dsh-model-request-retry`）仍有各自的引擎警告，与本
+插件无关。
 
 ## 11. 文档职责
 

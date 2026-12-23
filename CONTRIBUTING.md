@@ -12,8 +12,8 @@ design.
 ## Development setup
 
 - Node.js 24 (matches the DSH Desktop runtime used for verification).
-- DeepSeek Harness `0.3.0-rc.2` or a compatible later `0.3.0` prerelease for
-  manual DSH testing.
+- DeepSeek Harness `0.3.0-rc.2` or later in the `0.3` line, or
+  `0.4.0-alpha.1` or later in the `0.4` line, for manual DSH testing.
 - No runtime or development npm dependencies are required.
 
 ```sh

@@ -26,10 +26,11 @@ Read this in [Chinese](README.zh.md).
 3. Make sure **Manual brake for tool calls and model requests** is enabled on
    the Plugins page.
 
-Requires DeepSeek Harness `0.3.0-rc.2` or a compatible later `0.3.0`
-prerelease. The features were verified on `0.3.0-rc.2`, and the plugin loaded
-successfully on `0.3.0-rc.3` and `0.3.0-rc.4`. No extra packages need to be
-installed.
+Supports DeepSeek Harness `0.3.0-rc.2` and later releases in the `0.3` line,
+plus `0.4.0-alpha.1` and later releases in the `0.4` line. The features were
+verified on `0.3.0-rc.2`, the plugin loaded successfully on `0.3.0-rc.3` and
+`0.3.0-rc.4`, and it was adapted and runtime-checked on `0.4.0-alpha.1`. No
+extra packages need to be installed.
 
 ## Use
 

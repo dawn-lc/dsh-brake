@@ -13,6 +13,12 @@ export const MAX_LIVE_OUTPUT_CHARS = 32768
  * output ring (`jobs.readAt`). We match it to the active call by owner,
  * producer kind (tool name), exact command label and creation time.
  *
+ * DSH 0.4 registers these foreground jobs with `attached: true`. Its raw
+ * JobRegistry list still returns attached jobs; only the UI roster and the
+ * model job_list tool filter them out. Reading the raw list therefore keeps
+ * live output working without detaching (and thus exposing or changing) the
+ * foreground job.
+ *
  * @param {any} ctx - Host plugin context (reads the optional `jobs` service).
  * @param {{ toolName: string, sessionId: string, startedAt: number, arguments: unknown }} record - active call.
  * @returns {{ text: string, truncated: boolean } | undefined} live output when available.

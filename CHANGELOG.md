@@ -4,6 +4,27 @@ All notable changes to `dsh-manual-brake` are documented here. The project
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-24
+
+### Changed
+
+- Added compatibility with DeepSeek Harness `0.4.0-alpha.1`. The plugin now
+  declares support for the `0.3` line from `0.3.0-rc.2` and the `0.4` line
+  from `0.4.0-alpha.1`. Previously DSH `0.4.0-alpha.1` refused to start the
+  plugin as incompatible, so the dock did not appear.
+- Live output continues to follow foreground built-in `bash` / `pwsh` calls on
+  DSH `0.4.0-alpha.1`, where those calls are registered as attached foreground
+  jobs. Added a regression test for this job form.
+
+### Notes
+
+- The user-facing **End**, **Options**, **View code**, and **End & retry**
+  behavior is unchanged. Existing DSH `0.3` installations remain supported.
+- DSH `0.4.0-alpha.1` is an alpha release. Load, wrapper, model-request
+  observation, and attached-job live-output checks were run against it; real
+  UI clicks of **Options** and cancellation races remain under the general
+  verification gaps in [docs/VERIFICATION.md](docs/VERIFICATION.md).
+
 ## [1.2.0] - 2026-12-21
 
 ### Added

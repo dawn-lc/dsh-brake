@@ -37,6 +37,29 @@ test('live output matches the job created for the exact active shell call', () =
   assert.deepEqual(reads, [{ id: 'first', from: 0, sessionId: 'session-one' }])
 })
 
+test('live output still reads a DSH 0.4 attached foreground job from the raw registry list', () => {
+  const command = record().arguments.command
+  const reads = []
+  const jobs = {
+    list: sessionId => {
+      assert.equal(sessionId, 'session-one')
+      return [
+        // DSH 0.4: the raw list includes attached foreground jobs. The UI roster
+        // and model job list filter them, but the plugin intentionally reads
+        // them to follow the currently executing call.
+        { id: 'attached-foreground', kind: 'pwsh', label: command, startedAt: 1000, attached: true },
+        { id: 'other', kind: 'pwsh', label: 'other command', startedAt: 1001, attached: true },
+      ]
+    },
+    readAt: (id, from, sessionId) => {
+      reads.push({ id, from, sessionId })
+      return { chunks: [{ text: 'attached output\n', channel: 'stdout' }], next: 16, lossy: false }
+    },
+  }
+  assert.deepEqual(readLiveToolOutput(fakeCtx(jobs), record()), { text: 'attached output\n', truncated: false })
+  assert.deepEqual(reads, [{ id: 'attached-foreground', from: 0, sessionId: 'session-one' }])
+})
+
 test('live output is optional and only applies to supported shell tools', () => {
   const jobs = { list: () => [], readAt: () => { throw new Error('must not read') } }
   assert.equal(readLiveToolOutput(fakeCtx(jobs), record({ toolName: 'fl_bash' })), undefined)

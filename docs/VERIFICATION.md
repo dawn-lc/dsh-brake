@@ -5,21 +5,22 @@ For design goals, architecture, contracts, and compatibility analysis, see
 [DESIGN.md](DESIGN.md).
 
 Verification spans DSH `0.3.0-rc.2` (initial tool-call release), `0.3.0-rc.3`
-(model requests, 1.1.0), and `0.3.0-rc.4` (1.2.0 load checks). Older live runs
-were performed against older wording and are labeled accordingly.
+(model requests, 1.1.0), `0.3.0-rc.4` (1.2.0 load checks), and
+`0.4.0-alpha.1` (1.3.0 compatibility checks). Older live runs were performed
+against older wording and are labeled accordingly.
 
 ## Automated checks
 
 ```text
 npm test
-ℹ tests 48
-ℹ pass 48
+ℹ tests 49
+ℹ pass 49
 ℹ fail 0
 ```
 
 Coverage includes per-call registry isolation and finish/dispose cleanup,
 snapshot display hints, call-input formatting and bounds, live-output
-correlation/bounds, signal fusion with upstream timeout/Agent cancellation,
+correlation/bounds including DSH 0.4 attached foreground jobs, signal fusion with upstream timeout/Agent cancellation,
 first-abort attribution and upstream listener cleanup, default factual and
 explicit intent/note rendering, stop-option validation and quoting/length
 limits, PTC nested context forwarding, route validation and Host wiring, a real
@@ -113,7 +114,7 @@ controls in the real DSH UI. No CUA/operator automation was used.
 
 ## DSH 0.3.0-rc.4 — 1.2.0 checks
 
-- Automated: **48 passed, 0 failed**. Tests added for default vs explicit
+- Automated at 1.2.0: **48 passed, 0 failed** (49 at 1.3.0, see below). Tests added for default vs explicit
   cancellation text, note quoting/escaping and the 280/281-character boundary,
   route validation of intent/note, `AbortError` name with `reason.stopRequest`,
   upstream-already-aborted and upstream-vs-manual races returning
@@ -211,7 +212,63 @@ controls in the real DSH UI. No CUA/operator automation was used.
 - rc.4 PTC nested-call UI behavior and model End & retry were not re-run live;
   those paths rely on the rc.2/rc.3 live records above, Node tests, and source
   comparison. The full source comparison and impact table are in
-  [DESIGN.md §10](DESIGN.md#10-dsh-版本影响审计摘要rc4).
+  [DESIGN.md §10](DESIGN.md#10-dsh-版本兼容性审计摘要).
+
+## DSH 0.4.0-alpha.1 — 1.3.0 compatibility checks
+
+- **Version found.** Running Host `Runtime.getVersion` returned
+  `0.4.0-alpha.1`; the Desktop/runtime manifests and `@deepseek-ai/dsh` CLI
+  manifest were also `0.4.0-alpha.1`. At baseline the published/installed
+  `dsh-manual-brake@1.2.0` declared `engines.dsh: ^0.3.0-rc.2`. The plugin
+  manager pnpm log reported it as incompatible with `0.4.0-alpha.1` and
+  profile startup denied it until an exemption; `list_plugins` had no
+  `include:manual-brake` row and `conversation.input.dock` had no plugin
+  occupant.
+- **Adapted package.** 1.3.0 declares
+  `engines.dsh: ^0.3.0-rc.2 || ^0.4.0-alpha.1`. The workspace link loaded on
+  the live `0.4.0-alpha.1` instance without an engine exemption: install
+  reported `+ dsh-manual-brake link:D:/code/dsh-manual-brake` with no
+  `dsh-manual-brake` incompatibility warning; `list_plugins` showed
+  `include:manual-brake` `enabled: true`, `fiberPhase: "active"`,
+  `patchId: "manual-brake"`. The bundled semver check accepts
+  `0.3.0-rc.2`, `0.3.0-rc.4`, `0.3.0`, `0.3.9`, `0.4.0-alpha.1`,
+  `0.4.0-alpha.2`, `0.4.0`, `0.4.9`, and rejects `0.5.0-alpha.1`, `0.5.0`,
+  `0.2.9`. Live `cordis_inspect` of
+  `conversation.input.dock` listed
+  `{id: "manual-brake.active-calls", order: 40, priority: 0, active: true}`.
+- **Routes on the live instance.** Unauthenticated local probes of
+  `GET /api/local/dsh-manual-brake/status` and `POST /stop` against the
+  running 0.4 desktop server returned `401 Unauthorized` with `no-store`;
+  owner admission is exercised by the loaded UI and route/Host tests.
+- **Automated.** `npm test`: **49 passed, 0 failed**, including the new
+  regression case where the raw job list contains an `attached: true`
+  foreground `pwsh` job and live output still matches and reads it. The CSS
+  variables used by the dock were found in installed 0.4 client styles, and
+  all theme variables queried through `Theme.listTokens` (`--dsw-alias-*`)
+  remain available.
+- **Runtime probe (temporary, removed before commit/release).** Local trace
+  lines were appended from a temporary Host probe and a temporary
+  `model-requests` trace on the live 0.4.0-alpha.1 instance, then the probe
+  edits were reverted with `git restore` and the scratch directory was
+  removed after recording:
+
+  - A real built-in `pwsh` call (`call_00_ywg3eipk1q1eh4zl10s2akml`) was
+    observed at `tools/execute`. At about 0.7 s it matched raw job
+    `pwsh-f3ac1def9c9c49fe` with `kind: "pwsh"`, the exact command as label,
+    and `attached: true`. `readLiveToolOutput` returned 24 characters
+    without truncation, preview `manual-brake-0.4-early\r\n`.
+  - The same trace saw `llm/stream` main-request begin/finish pairs on
+    0.4.0-alpha.1 (6 begins and 5 finishes in the probe window; the final
+    active request was the current turn). This confirms observation hooks
+    fired, not that a timed 10-second model UI row was clicked.
+
+- **Not verified on 0.4.0-alpha.1.** No real UI click of **Options**, real
+  cancellation race, or screenshot of the idle dock was performed for 1.3.0;
+  the probe checked hook/runtime compatibility only. Those UI paths remain in
+  the gaps below and are covered by automated tests. Other installed
+  third-party plugins (for example `dsh-fingerprint-lab` and
+  `dsh-model-request-retry`) printed their own engine warnings; they are
+  unrelated to this package.
 
 ## Remaining verification gaps
 
@@ -220,5 +277,5 @@ controls in the real DSH UI. No CUA/operator automation was used.
   documented PTC behavior.
 - The English-locale UI was not visually toggled; all eight locale dictionaries
   and metadata files were parsed and validated.
-- The 1.2.0 live gaps listed above remain open until the user exercises those
-  controls in the running DSH page.
+- The 1.2.0 and 1.3.0 live gaps listed above remain open until the user
+  exercises those controls in the running DSH page.
