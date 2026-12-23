@@ -270,6 +270,65 @@ controls in the real DSH UI. No CUA/operator automation was used.
   `dsh-model-request-retry`) printed their own engine warnings; they are
   unrelated to this package.
 
+## Release verification (2026-12-24) — 1.3.0
+
+- **Remote integration.** The first `git push origin main` after the local
+  1.3.0 commit was rejected because `origin/main` had advanced to `f454414`
+  (`chore: relicense to MITNC-1.0`), which changes `LICENSE`, the license badge
+  and footer in both READMEs, and `package.json` `license` to
+  `SEE LICENSE IN LICENSE`. The local compatibility commit was rebased onto
+  `f454414` (new SHA `af6fdc5`); no force-push was used. `main` then pushed as
+  `f454414..af6fdc5`.
+- **Post-rebase checks.** `npm test`: **49 passed, 0 failed**. `npm pack
+  --dry-run`: `dsh-manual-brake@1.3.0`, 27 files, 73,648 bytes, shasum
+  `a2a26288dd516d6bbf5a2f3b1a61ee81b63493af`, including the updated
+  `LICENSE` (MIT + NO CLAUDE License, MITNC-1.0). CI run `51465361575` for
+  `af6fdc5` completed with conclusion `success`.
+- **npm publication.** `npm publish --access public
+  --registry=https://registry.npmjs.org/` published `dsh-manual-brake@1.3.0`
+  from the rebased commit after browser authentication. The publish output
+  listed 27 files, package size 73.6 kB, shasum
+  `a2a26288dd516d6bbf5a2f3b1a61ee81b63493af`. After registry propagation
+  `npm view` returned:
+
+  ```text
+  version = '1.3.0'
+  dist-tags.latest = '1.3.0'
+  dist.tarball = 'https://registry.npmjs.org/dsh-manual-brake/-/dsh-manual-brake-1.3.0.tgz'
+  engines.dsh = '^0.3.0-rc.2 || ^0.4.0-alpha.1'
+  license = 'SEE LICENSE IN LICENSE'
+  ```
+
+- **Tag and GitHub Release.** Annotated tag `v1.3.0` (tag object
+  `7cb883375754ca6ff903d3e54639193392a3109e`) points to
+  `af6fdc5e9a67aa9de5503baf19415bd95df71f67` and was pushed to `origin`.
+  Release `dsh-manual-brake 1.3.0` is published at
+  `https://github.com/dawn-lc/dsh-manual-brake/releases/tag/v1.3.0`
+  (`isDraft: false`, `isPrerelease: false`, `publishedAt:
+  2026-12-23T23:41:10Z`). Its notes include the DSH 0.4 support, 0.4 live
+  output regression, install command, documentation links, and the
+  MITNC-1.0 license note.
+- **Installed npm package.** The Desktop profile was removed from the
+  workspace link and installed from npm with
+  `dsh-manual-brake@1.3.0` (`+ dsh-manual-brake 1.3.0`, `application:
+  "applied"`). The profile dependency is now `"dsh-manual-brake": "1.3.0"`.
+  The installed package resolves to
+  `C:\Users\dawnlc\.dsh\profiles\desktop\node_modules\dsh-manual-brake`,
+  is **not** the workspace path, reports version `1.3.0`, engines
+  `^0.3.0-rc.2 || ^0.4.0-alpha.1`, license `SEE LICENSE IN LICENSE`, and its
+  `LICENSE` begins `MIT + NO CLAUDE License (MITNC-1.0)`. It includes
+  `docs/DESIGN.md`, `docs/VERIFICATION.md`, and `src/live-output.js`.
+- **Loaded after npm switch.** `plugin_manager list_plugins` shows
+  `include:manual-brake` with `moduleName: "dsh-manual-brake"`,
+  `enabled: true`, `fiberPhase: "active"`, `patchId: "manual-brake"`. Live
+  `cordis_inspect` still lists `{id: "manual-brake.active-calls", order: 40,
+  priority: 0, active: true}` under `conversation.input.dock`; an
+  unauthenticated local probe of `/api/local/dsh-manual-brake/status` returned
+  `401`.
+- **1.3.0 UI gaps remain.** The published-package load check does not replace
+  real UI clicks of **Options**, cancellation race, or an idle-dock screenshot
+  on DSH `0.4.0-alpha.1`; those remain under the gaps below.
+
 ## Remaining verification gaps
 
 - A live click on a nested subcall was not performed separately; nested rows,
