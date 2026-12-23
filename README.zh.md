@@ -2,7 +2,7 @@
 
 [![npm](https://img.shields.io/npm/v/dsh-manual-brake.svg)](https://www.npmjs.com/package/dsh-manual-brake)
 [![CI](https://github.com/dawn-lc/dsh-manual-brake/actions/workflows/ci.yml/badge.svg)](https://github.com/dawn-lc/dsh-manual-brake/actions/workflows/ci.yml)
-[![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
 DeepSeek Harness（DSH）的手动刹车插件，让你在智能体工作时多两种控制：
 
@@ -134,4 +134,4 @@ DeepSeek Harness（DSH）的手动刹车插件，让你在智能体工作时多�
 
 ## 许可证
 
-[MIT](LICENSE) © dawn-lc。图标为仓库原创作品。
+本仓库原创内容采用 [MIT + NO CLAUDE 许可证（MITNC-1.0）](LICENSE)。该许可属于 source-available 自定义许可，不是 OSI 认可的开源许可证。© dawn-lc。图标为仓库原创作品。

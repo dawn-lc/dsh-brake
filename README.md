@@ -2,7 +2,7 @@
 
 [![npm](https://img.shields.io/npm/v/dsh-manual-brake.svg)](https://www.npmjs.com/package/dsh-manual-brake)
 [![CI](https://github.com/dawn-lc/dsh-manual-brake/actions/workflows/ci.yml/badge.svg)](https://github.com/dawn-lc/dsh-manual-brake/actions/workflows/ci.yml)
-[![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
 Manual brake for DeepSeek Harness (DSH) gives you two controls while the agent is
 working:
@@ -227,4 +227,4 @@ sensitive commands.
 
 ## License
 
-[MIT](LICENSE) © dawn-lc. The icon is an original work in this repository.
+The original work in this repository is licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE), a source-available license that is not OSI-approved open source. © dawn-lc. The icon is an original work in this repository.
