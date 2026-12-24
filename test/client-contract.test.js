@@ -178,17 +178,17 @@ function translate(dictionaries, locale = 'en') {
   }
 }
 
-function findConfigSelect(tree, key) {
+function findConfigControl(tree, key) {
   if (tree === null || typeof tree !== 'object') return null
   if (Array.isArray(tree)) {
     for (const child of tree) {
-      const found = findConfigSelect(child, key)
+      const found = findConfigControl(child, key)
       if (found !== null) return found
     }
     return null
   }
   if (tree.props?.['data-manual-brake-setting'] === key) return tree
-  if (tree.children !== undefined) return findConfigSelect(tree.children, key)
+  if (tree.children !== undefined) return findConfigControl(tree.children, key)
   return null
 }
 
@@ -235,23 +235,34 @@ test('client registers a Plugins-page config card driven by DSH configForms', as
   const tree = client.configRegistration.renderer({ t })
   const serialized = JSON.stringify(tree)
   assert.ok(serialized.includes('"data-manual-brake-config":""'))
-  assert.equal(findConfigSelect(tree, 'showCallIds').props.value, 'hide')
-  assert.equal(findConfigSelect(tree, 'modelIdleSeconds').props.value, '30')
-  assert.equal(findConfigSelect(tree, 'liveOutput').props.value, 'hide')
-  assert.equal(findConfigSelect(tree, 'liveOutputChars').props.disabled, true)
+  const showCallIds = findConfigControl(tree, 'showCallIds')
+  assert.equal(showCallIds.type, 'button')
+  assert.equal(showCallIds.props.role, 'switch')
+  assert.equal(showCallIds.props['aria-checked'], false)
+  assert.equal(findConfigControl(tree, 'modelIdleSeconds').props.value, '30')
+  assert.equal(findConfigControl(tree, 'liveOutput').props.role, 'switch')
+  assert.equal(findConfigControl(tree, 'liveOutput').props['aria-checked'], false)
+  assert.equal(findConfigControl(tree, 'liveOutputChars').props.disabled, true)
   assert.ok(serialized.includes('Show call IDs in tool rows'))
   assert.ok(serialized.includes('Changes save automatically'))
 
-  const saving = findConfigSelect(tree, 'modelIdleSeconds').props.onChange({ target: { value: '60' } })
+  const saving = findConfigControl(tree, 'modelIdleSeconds').props.onChange({ target: { value: '60' } })
   const savingTree = client.configRegistration.renderer({ t })
   assert.ok(JSON.stringify(savingTree).includes('Saving…'))
-  assert.equal(findConfigSelect(savingTree, 'showCallIds').props.disabled, true)
+  assert.equal(findConfigControl(savingTree, 'showCallIds').props.disabled, true)
   await saving
   assert.deepEqual(mock.writes, [['modelIdleSeconds', '60']])
   const after = client.configRegistration.renderer({ t })
-  assert.equal(findConfigSelect(after, 'modelIdleSeconds').props.value, '60')
+  assert.equal(findConfigControl(after, 'modelIdleSeconds').props.value, '60')
   assert.ok(JSON.stringify(after).includes('Preference saved.'))
-  assert.equal(findConfigSelect(after, 'showCallIds').props.disabled, false)
+  assert.equal(findConfigControl(after, 'showCallIds').props.disabled, false)
+
+  // Binary show/hide preferences render as the same pill switches as the
+  // other user plugins, while still persisting the schema's string values.
+  const toggling = findConfigControl(after, 'showCallIds').props.onClick()
+  await toggling
+  assert.deepEqual(mock.writes, [['modelIdleSeconds', '60'], ['showCallIds', 'show']])
+  assert.equal(findConfigControl(client.configRegistration.renderer({ t }), 'showCallIds').props['aria-checked'], true)
 })
 
 test('config card reports refused and failed saves while keeping the previous value', async () => {
@@ -263,15 +274,15 @@ test('config card reports refused and failed saves while keeping the previous va
     const t = translate(client.dictionaries, 'en')
     const render = () => client.configRegistration.renderer({ t })
     const initial = render()
-    const saving = findConfigSelect(initial, 'modelIdleSeconds').props.onChange({ target: { value: '60' } })
+    const saving = findConfigControl(initial, 'modelIdleSeconds').props.onChange({ target: { value: '60' } })
     assert.ok(JSON.stringify(render()).includes('Saving…'))
     await saving
     const after = render()
     const serialized = JSON.stringify(after)
     assert.ok(serialized.includes('Could not save this preference. Try again.'))
     assert.ok(serialized.includes('"role":"alert"'))
-    assert.equal(findConfigSelect(after, 'modelIdleSeconds').props.value, '10')
-    assert.equal(findConfigSelect(after, 'showCallIds').props.disabled, false)
+    assert.equal(findConfigControl(after, 'modelIdleSeconds').props.value, '10')
+    assert.equal(findConfigControl(after, 'showCallIds').props.disabled, false)
     assert.deepEqual(mock.writes, [['modelIdleSeconds', '60']])
   }
 })
@@ -283,7 +294,7 @@ test('config card shows loading and read-only states and disappears when unavail
   const t = translate(loading.dictionaries, 'en')
   const loadingTree = loading.configRegistration.renderer({ t })
   assert.ok(JSON.stringify(loadingTree).includes('Loading preferences'))
-  const loadingSelect = findConfigSelect(loadingTree, 'showCallIds')
+  const loadingSelect = findConfigControl(loadingTree, 'showCallIds')
   assert.equal(loadingSelect.props.disabled, true)
 
   const readOnly = loadClient({
@@ -293,7 +304,7 @@ test('config card shows loading and read-only states and disappears when unavail
   })
   const readOnlyTree = readOnly.configRegistration.renderer({ t: translate(readOnly.dictionaries, 'en') })
   assert.ok(JSON.stringify(readOnlyTree).includes('read-only in this environment'))
-  assert.equal(findConfigSelect(readOnlyTree, 'showCallIds').props.disabled, true)
+  assert.equal(findConfigControl(readOnlyTree, 'showCallIds').props.disabled, true)
 
   const unavailable = loadClient({
     configForms: mockConfigForms({}, { status: 'unavailable' }).configForms,

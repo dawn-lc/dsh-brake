@@ -25,6 +25,22 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses
 - The configuration card and its settings are localized in all eight
   languages. It shows loading, read-only, saving, saved, and save-failed states.
 
+### Changed
+
+- The configuration card now follows the shared settings style of the
+  maintained DSH plugins: 16px/600 group titles, 14px labels, muted 12px help,
+  theme-token borders and focus rings, and consistent 960px card rhythm.
+  **Show call IDs** and **Show live output** are now accessible pill switches;
+  their stored values remain the schema's `show` / `hide` strings. The timeout
+  and live-output limit remain native selects.
+- The package now ships the same card that was added on this branch, with
+  loading, read-only, saving, saved, and save-failed feedback in all eight
+  locales. The live dock and Host schema are unchanged.
+- Refreshed the icon to match the official DSH artwork style: a warm red
+  gradient rounded octagon backplate carrying a white stop key. The main
+  glyphs are Phosphor Icons Fill `octagon` and `stop` (MIT); the attribution
+  and license text are in `docs/THIRD-PARTY-NOTICES.md`.
+
 ### Notes
 
 - The existing default behavior is unchanged for installations that do not set

@@ -1,10 +1,15 @@
 <svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Manual brake for tool calls">
+  <!-- Main glyphs: Phosphor Icons Fill "octagon" and "stop" (@phosphor-icons/core 2.1.1, MIT). Adapted for the 36-unit grid; see docs/THIRD-PARTY-NOTICES.md. -->
   <defs>
-    <linearGradient id="manual-brake-stop-fill" x1="9" y1="5" x2="28" y2="32" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#F08B75"/>
-      <stop offset="1" stop-color="#C65450"/>
+    <linearGradient id="manual-brake-backplate" x1="18" y1="4.45" x2="18" y2="31.55" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FF9A7C"/>
+      <stop offset="1" stop-color="#DF4660"/>
     </linearGradient>
   </defs>
-  <path d="M13.4 4.9h9.2c.95 0 1.86.38 2.54 1.05l4.91 4.91A3.6 3.6 0 0 1 31.1 13.4v9.2a3.6 3.6 0 0 1-1.05 2.54l-4.91 4.91a3.6 3.6 0 0 1-2.54 1.05h-9.2a3.6 3.6 0 0 1-2.54-1.05l-4.91-4.91A3.6 3.6 0 0 1 4.9 22.6v-9.2c0-.95.38-1.86 1.05-2.54l4.91-4.91A3.6 3.6 0 0 1 13.4 4.9Z" fill="url(#manual-brake-stop-fill)"/>
-  <rect x="12.7" y="12.7" width="10.6" height="10.6" rx="2.5" fill="#FFF8F5"/>
+  <g transform="translate(4.45 4.45) scale(0.105859375)" fill="url(#manual-brake-backplate)">
+    <path d="M227.31,80.23,175.77,28.69A16.13,16.13,0,0,0,164.45,24H91.55a16.13,16.13,0,0,0-11.32,4.69L28.69,80.23A16.13,16.13,0,0,0,24,91.55v72.9a16.13,16.13,0,0,0,4.69,11.32l51.54,51.54A16.13,16.13,0,0,0,91.55,232h72.9a16.13,16.13,0,0,0,11.32-4.69l51.54-51.54A16.13,16.13,0,0,0,232,164.45V91.55A16.13,16.13,0,0,0,227.31,80.23Z"/>
+  </g>
+  <g transform="translate(13.1 13.1) scale(0.03828125)" fill="#FFFFFF">
+    <path d="M216,56V200a16,16,0,0,1-16,16H56a16,16,0,0,1-16-16V56A16,16,0,0,1,56,40H200A16,16,0,0,1,216,56Z"/>
+  </g>
 </svg>

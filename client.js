@@ -642,18 +642,26 @@ window.__ModuleLoader__.load({
     ].join('')
 
     const CONFIG_CSS = [
-      '.dsh-mb-config{display:flex;flex-direction:column;padding:4px 0;color:var(--dsw-alias-label-primary)}',
-      '.dsh-mb-config-intro{margin:0 0 2px;color:var(--dsw-alias-label-secondary);font-size:13px;line-height:20px}',
-      '.dsh-mb-config-note{margin:6px 0 0;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px;overflow-wrap:anywhere}',
-      '.dsh-mb-config-error{color:var(--dsw-alias-state-error-primary)}',
-      '.dsh-mb-config-group{padding:14px 0;border-top:1px solid var(--dsw-alias-border-l1)}',
-      '.dsh-mb-config-group-title{margin-bottom:2px;font-size:15px;font-weight:600;line-height:22px;color:var(--dsw-alias-label-primary)}',
-      '.dsh-mb-config-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:8px 0;cursor:pointer}',
-      '.dsh-mb-config-label{flex:1 1 auto;min-width:0;font-size:14px;line-height:22px;color:var(--dsw-alias-label-primary)}',
-      '.dsh-mb-config-select{box-sizing:border-box;flex:none;min-width:140px;max-width:60%;height:34px;margin:0;padding:0 9px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;line-height:20px;cursor:pointer}',
-      '.dsh-mb-config-select:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}',
-      '.dsh-mb-config-select:disabled{cursor:default;opacity:.55}',
-      '@media (max-width:520px){.dsh-mb-config-row{align-items:flex-start;flex-direction:column;gap:4px}.dsh-mb-config-select{max-width:100%}}',
+      '.dsh-mb-config{box-sizing:border-box;width:100%;max-width:960px;padding:4px 0;color:var(--dsw-alias-label-primary)}',
+      '.dsh-mb-config-group+.dsh-mb-config-group{margin-top:18px;padding-top:18px;border-top:1px solid var(--dsw-alias-border-l2)}',
+      '.dsh-mb-config-group-title{margin:0;color:inherit;font-size:16px;font-weight:600;line-height:24px;letter-spacing:.01em}',
+      '.dsh-mb-config-row{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:10px 0}',
+      '.dsh-mb-config-label{min-width:0;font-size:14px;font-weight:400;line-height:22px;color:var(--dsw-alias-label-primary)}',
+      '.dsh-mb-config-select{box-sizing:border-box;flex:none;min-width:140px;max-width:55%;height:32px;margin:0;padding:0 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md,10px);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;line-height:30px;cursor:pointer;outline:none}',
+      '.dsh-mb-config-select:focus{border-color:var(--dsw-alias-brand-primary)}',
+      '.dsh-mb-config-select:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}',
+      '.dsh-mb-config-select:disabled{cursor:default;opacity:.5}',
+      '.dsh-mb-config-switch{position:relative;box-sizing:border-box;flex:none;width:36px;height:20px;margin:0;padding:0;border:none;border-radius:10px;background:var(--dsw-alias-border-l2);cursor:pointer;transition:background-color 140ms ease}',
+      '.dsh-mb-config-switch::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.18);transition:transform 140ms ease}',
+      '.dsh-mb-config-switch[aria-checked="true"]{background:var(--dsw-alias-state-business-primary,var(--dsw-alias-brand-primary))}',
+      '.dsh-mb-config-switch[aria-checked="true"]::after{transform:translateX(16px)}',
+      '.dsh-mb-config-switch:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,var(--dsw-alias-brand-primary));outline-offset:2px}',
+      '.dsh-mb-config-switch:disabled{opacity:.45;cursor:default}',
+      '.dsh-mb-config-note{margin:0 0 6px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px;overflow-wrap:anywhere}',
+      '.dsh-mb-config-footer{margin-top:14px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary)}',
+      '.dsh-mb-config-footer.is-error{color:var(--dsw-alias-state-error-primary)}',
+      '@media (max-width:520px){.dsh-mb-config-row{gap:14px}.dsh-mb-config-select{max-width:52%}}',
+      '@media (prefers-reduced-motion:reduce){.dsh-mb-config-switch,.dsh-mb-config-switch::after{transition:none}}',
     ].join('')
 
     /* --------------------------------------------------------------- wire */
@@ -865,36 +873,46 @@ window.__ModuleLoader__.load({
           setNotice({ tone: 'error', text: t('config.saveFailed') })
         })
       }
-      const row = (key, label, options) => {
+      const selectRow = (key, label, options) => {
         const disabled = !editable || busyKey !== null || (key === 'liveOutputChars' && value.liveOutput === 'hide')
-        return h('label', { key, className: 'dsh-mb-config-row' }, [
-          h('span', { key: 'label', className: 'dsh-mb-config-label' }, label),
+        return h('div', { key, className: 'dsh-mb-config-row' }, [
+          h('span', { key: 'label', id: 'dsh-mb-setting-' + key + '-label', className: 'dsh-mb-config-label' }, label),
           h('select', {
             key: 'select',
             className: 'dsh-mb-config-select',
             value: value[key],
             disabled,
             'data-manual-brake-setting': key,
+            'aria-labelledby': 'dsh-mb-setting-' + key + '-label',
             onChange: event => save(key, event.target.value),
           }, options.map(option => h('option', { key: option.value, value: option.value }, option.label))),
         ])
       }
-      const showOptions = [
-        { value: 'show', label: t('config.show') },
-        { value: 'hide', label: t('config.hide') },
-      ]
-      const noticeNode = notice === null
-        ? null
-        : h('p', {
-          key: 'notice',
-          className: 'dsh-mb-config-note' + (notice.tone === 'error' ? ' dsh-mb-config-error' : ''),
-          role: notice.tone === 'error' ? 'alert' : 'status',
-          'data-manual-brake-config-notice': notice.tone,
-        }, notice.text)
+      // Binary show/hide preferences use the same pill switch as the other
+      // user plugins. Their persisted values stay the schema's string enums.
+      const switchRow = (key, label) => {
+        const checked = value[key] === 'show'
+        const disabled = !editable || busyKey !== null
+        return h('div', { key, className: 'dsh-mb-config-row' }, [
+          h('span', { key: 'label', id: 'dsh-mb-setting-' + key + '-label', className: 'dsh-mb-config-label' }, label),
+          h('button', {
+            key: 'switch',
+            type: 'button',
+            role: 'switch',
+            className: 'dsh-mb-config-switch',
+            'aria-checked': checked,
+            'aria-labelledby': 'dsh-mb-setting-' + key + '-label',
+            'data-manual-brake-setting': key,
+            style: { background: checked ? 'var(--dsw-alias-state-business-primary,var(--dsw-alias-brand-primary))' : 'var(--dsw-alias-border-l2)' },
+            disabled,
+            onClick: () => { void save(key, checked ? 'hide' : 'show') },
+          }),
+        ])
+      }
+      const failed = notice !== null && notice.tone === 'error'
       return h(React.Fragment, null,
         h('style', { key: 'style' }, CONFIG_CSS),
         h('div', { key: 'config', className: 'dsh-mb-config', 'data-manual-brake-config': '' }, [
-          h('p', { key: 'intro', className: 'dsh-mb-config-intro' }, t('config.intro')),
           !ready
             ? h('p', { key: 'loading', className: 'dsh-mb-config-note', role: 'status' }, t('config.loading'))
             : null,
@@ -902,28 +920,32 @@ window.__ModuleLoader__.load({
             ? h('p', { key: 'readonly', className: 'dsh-mb-config-note', role: 'status' }, t('config.readOnly'))
             : null,
           h('div', { key: 'toolCalls', className: 'dsh-mb-config-group', role: 'group', 'aria-label': t('config.group.toolCalls') }, [
-            h('div', { key: 'title', className: 'dsh-mb-config-group-title' }, t('config.group.toolCalls')),
-            row('showCallIds', t('config.showCallIds'), showOptions),
+            h('h3', { key: 'title', className: 'dsh-mb-config-group-title' }, t('config.group.toolCalls')),
+            switchRow('showCallIds', t('config.showCallIds')),
           ]),
           h('div', { key: 'modelRequests', className: 'dsh-mb-config-group', role: 'group', 'aria-label': t('config.group.modelRequests') }, [
-            h('div', { key: 'title', className: 'dsh-mb-config-group-title' }, t('config.group.modelRequests')),
-            row('modelIdleSeconds', t('config.modelIdleSeconds'), SETTINGS_CHOICES.modelIdleSeconds.map(seconds => ({
+            h('h3', { key: 'title', className: 'dsh-mb-config-group-title' }, t('config.group.modelRequests')),
+            selectRow('modelIdleSeconds', t('config.modelIdleSeconds'), SETTINGS_CHOICES.modelIdleSeconds.map(seconds => ({
               value: seconds,
               label: t('config.seconds', { seconds }),
             }))),
           ]),
           h('div', { key: 'liveOutput', className: 'dsh-mb-config-group', role: 'group', 'aria-label': t('config.group.liveOutput') }, [
-            h('div', { key: 'title', className: 'dsh-mb-config-group-title' }, t('config.group.liveOutput')),
-            row('liveOutput', t('config.liveOutput'), showOptions),
-            row('liveOutputChars', t('config.liveOutputChars'), SETTINGS_CHOICES.liveOutputChars.map(count => ({
+            h('h3', { key: 'title', className: 'dsh-mb-config-group-title' }, t('config.group.liveOutput')),
+            switchRow('liveOutput', t('config.liveOutput')),
+            selectRow('liveOutputChars', t('config.liveOutputChars'), SETTINGS_CHOICES.liveOutputChars.map(count => ({
               value: count,
               label: t('config.chars', { count }),
             }))),
           ]),
-          busyKey !== null
-            ? h('p', { key: 'saving', className: 'dsh-mb-config-note', role: 'status' }, t('config.saving'))
+          ready
+            ? h('div', {
+              key: 'status',
+              className: 'dsh-mb-config-footer' + (failed ? ' is-error' : ''),
+              role: failed ? 'alert' : 'status',
+              'data-manual-brake-config-notice': failed ? 'error' : notice !== null ? 'ok' : undefined,
+            }, busyKey !== null ? t('config.saving') : notice !== null ? notice.text : t('config.intro'))
             : null,
-          noticeNode,
         ]))
     }
 

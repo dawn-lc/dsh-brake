@@ -85,7 +85,7 @@ DSH Host                                     浏览器 / Web Client
 | `src/protocol.js` | 路径、错误名/错误码、模型可见取消与重试文案、通知上下文构造。 |
 | `locale/*.json` | 八种语言的插件标题与描述元数据；UI 字符串位于 `client.js` 的 `STRINGS`。 |
 | `cordis.patch.yml` | 插件包插入行（`id: manual-brake`）。 |
-| `icon.svg` | 原创停止标志图标。 |
+| `icon.svg` | 暖红渐变八角衬底上叠放白色停止键。主字形取 Phosphor Icons Fill 的 `octagon` 与 `stop`（MIT），见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。 |
 | `test/*.test.js` | Node 测试套件，见 [VERIFICATION.md](VERIFICATION.md)。 |
 
 ## 3. Host 设计

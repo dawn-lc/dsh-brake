@@ -168,9 +168,12 @@ without a restart.
 | **Show live output for built-in shell calls** | Whether View code shows running output for the built-in `bash` and `pwsh` tools | Show / Hide | Show |
 | **Live output limit** | How much of the most recent live output is shown | 8,192 / 16,384 / 32,768 / 65,536 characters | 32,768 characters |
 
-Hiding live output still lets you inspect the call code and input; it also
-disables the live output limit choice until live output is shown again. To go
-back to a default, pick its default value.
+**Show call IDs** and **Show live output** use the same pill switches as the
+other locally maintained plugins, including `dsh-change`; their stored
+values remain the schema's `show` / `hide` strings. The timeout and live-output
+limit remain dropdowns. Hiding live output still lets you inspect the call
+code and input; it also disables the live output limit choice until live output
+is shown again. To go back to a default, pick its default value.
 
 ## Privacy
 
@@ -250,4 +253,4 @@ sensitive commands.
 
 ## License
 
-The original work in this repository is licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE), a source-available license that is not OSI-approved open source. © dawn-lc. The icon is an original work in this repository.
+The original work in this repository is licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE), a source-available license that is not OSI-approved open source. © dawn-lc. The icon combines Phosphor Icons Fill `octagon` and `stop` glyphs under the MIT License on a custom gradient; those third-party glyphs remain under MIT and are not relicensed under MITNC-1.0. See [THIRD-PARTY-NOTICES.md](docs/THIRD-PARTY-NOTICES.md).
