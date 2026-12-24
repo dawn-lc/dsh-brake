@@ -1,4 +1,4 @@
-# dsh-manual-brake 设计文档
+# dsh-brake 设计文档
 
 > 面向维护者、贡献者和需要了解内部行为的高级集成者。第一次使用本插件请阅读
 > [English README](../README.md) 或 [中文 README](../README.zh.md)。
@@ -12,8 +12,13 @@ README 设计段落中的内容已合并到这里；带日期的测试结果、�
 
 ## 1. 设计目标
 
-`dsh-manual-brake` 是面向 DeepSeek Harness（DSH）的插件包，由 Host 与 Client
+`dsh-brake` 是面向 DeepSeek Harness（DSH）的插件包，由 Host 与 Client
 两部分组成。它要解决两个具体的等待问题：
+
+> 2.0.0 起 npm 包名与仓库名改为 `dsh-brake`；此前版本名为
+> `dsh-manual-brake`。bundle 行 id、配置 namespace（`manual-brake`）以及
+> 停止请求来源和通知 source kind 仍保留 `manual-brake` 以兼容既有 profile
+> 与对话记录。下文带旧包名的段落是当时版本的验证记录。
 
 1. **停止一个走错路或卡住的工具调用，而不取消整轮工作。**
    用户应能在当前会话的输入框上方看到所有已分派且仍在运行的调用（包括程序内的
@@ -225,7 +230,7 @@ Cancellation is cooperative; cleanup is not confirmed and partial side effects m
 ### 3.5 路由与访问
 
 四条精确 Fetch 路由注册在 `ctx.connection.fetch` 下，基线为
-`/api/local/dsh-manual-brake`，由 DSH 的 Connection 载体只允许所有者访问；
+`/api/local/dsh-brake`，由 DSH 的 Connection 载体只允许所有者访问；
 未鉴权/非所有者请求在处理器前被拒绝（`401`）。处理器不依赖 Client 做授权，
 所有响应 `Cache-Control: no-store`（由处理器统一设置）。
 
@@ -414,7 +419,7 @@ DSH 0.4.0-alpha.1 的插件详情页把承载这个卡片的标签页标为 **Se
    （`manual-brake`），也是 `settings.describe()` 的 `ns` 和 configForms 镜像
    的 namespace；它不是 npm 包名，也不是 profile 列表里的 `include:manual-brake`。
 2. 用 `configForms.whileServed(['manual-brake'], ...)` 只在 Host 实际提供该命名
-   空间时注册 `plugins.bundle.config` 的 keyed 条目 `key: 'dsh-manual-brake'`、
+   空间时注册 `plugins.bundle.config` 的 keyed 条目 `key: 'dsh-brake'`、
    `locale: manualBrake`。配置页组件 `ConfigPage` 只接收标准的 `t` prop，不读取
    或修改 DOM。
 3. 将表单快照规范化为 `{ status, writable, value }`：`status` 为 `loading` /

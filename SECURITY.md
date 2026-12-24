@@ -2,17 +2,17 @@
 
 ## Supported versions
 
-Security fixes are provided for the latest published `1.x` release of
-`dsh-manual-brake`.
+Security fixes are provided for the latest published `2.x` release of
+`dsh-brake`.
 
 ## Reporting a vulnerability
 
 Please report security issues privately using GitHub's
-[private vulnerability reporting](https://github.com/dawn-lc/dsh-manual-brake/security/advisories/new).
+[private vulnerability reporting](https://github.com/dawn-lc/dsh-brake/security/advisories/new).
 Do not open a public issue for a suspected vulnerability, and do not include
 API keys, tokens, user prompts, or full command output in reports.
 
-Include the DSH version, OS, `dsh-manual-brake` version, a minimal description
+Include the DSH version, OS, `dsh-brake` version, a minimal description
 of impact, and reproduction steps. You can expect an initial response within a
 reasonable best-effort window; this is a volunteer-maintained project.
 

@@ -1,8 +1,22 @@
 # Changelog
 
-All notable changes to `dsh-manual-brake` are documented here. The project
+All notable changes to `dsh-brake` are documented here. The project
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses
 [Semantic Versioning](https://semver.org/).
+
+## [2.0.0] - 2026-12-24
+
+### Changed
+
+- Renamed the package from `dsh-manual-brake` to `dsh-brake`. The GitHub
+  repository is now <https://github.com/dawn-lc/dsh-brake>, and the previous
+  npm package is deprecated in favour of this one.
+- The Client module id, the owner-only route base (`/api/local/dsh-brake`),
+  and the `plugins.bundle.config` registration key now use `dsh-brake`.
+- The bundle row id and configuration namespace (`manual-brake`), configForms
+  binding, stop-request origins, and notice source kind stay `manual-brake`
+  so existing profiles and conversation records keep working. Runtime
+  behaviour is unchanged from `1.4.0`.
 
 ## [1.4.0] - 2026-12-24
 

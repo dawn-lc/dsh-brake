@@ -1,13 +1,13 @@
 /** Shared vocabulary for the Host, HTTP bridge, and Client half of Manual brake. */
 
-/** Cordis plugin name and package identity used in diagnostics. */
+/** Cordis row/plugin name used in diagnostics (bundle row id: manual-brake; npm package: dsh-brake). */
 export const PLUGIN_NAME = 'manual-brake'
 
 /** Client locale namespace owned by this plugin. */
 export const CLIENT_LOCALE_NAMESPACE = 'manualBrake'
 
 /** Exact owner-only Fetch routes registered on the shared /api channel. */
-export const ROUTE_BASE = '/api/local/dsh-manual-brake'
+export const ROUTE_BASE = '/api/local/dsh-brake'
 export const STATUS_PATH = `${ROUTE_BASE}/status`
 export const STOP_PATH = `${ROUTE_BASE}/stop`
 export const DETAIL_PATH = `${ROUTE_BASE}/detail`

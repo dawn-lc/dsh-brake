@@ -1,5 +1,6 @@
-# Manual brake: per-call cancellation, owner-only status/stop/detail routes,
-# and a DOM-free Running tool calls dock in the composer input strip.
+# dsh-brake (row id: manual-brake): per-call cancellation, owner-only
+# status/stop/detail routes, and a DOM-free Running tool calls dock in the
+# composer input strip.
 - insert:
     - id: manual-brake
-      name: dsh-manual-brake
+      name: dsh-brake

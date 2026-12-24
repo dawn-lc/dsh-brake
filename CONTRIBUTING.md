@@ -1,4 +1,4 @@
-# Contributing to dsh-manual-brake
+# Contributing to dsh-brake
 
 Thanks for helping improve Manual brake for tool calls. Bug reports,
 documentation fixes, and focused pull requests are welcome.
@@ -20,8 +20,8 @@ design.
   supplies Schemastery to Host plugins.
 
 ```sh
-git clone https://github.com/dawn-lc/dsh-manual-brake.git
-cd dsh-manual-brake
+git clone https://github.com/dawn-lc/dsh-brake.git
+cd dsh-brake
 npm install
 npm test
 npm pack --dry-run
@@ -88,7 +88,7 @@ Keep the dock visible when idle
 ## Reporting bugs
 
 Open an issue at
-<https://github.com/dawn-lc/dsh-manual-brake/issues> with:
+<https://github.com/dawn-lc/dsh-brake/issues> with:
 
 - DSH version and OS;
 - affected area (dock, View code, live output, End, or End & retry);

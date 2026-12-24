@@ -1,7 +1,7 @@
-# dsh-manual-brake
+# dsh-brake
 
-[![npm](https://img.shields.io/npm/v/dsh-manual-brake.svg)](https://www.npmjs.com/package/dsh-manual-brake)
-[![CI](https://github.com/dawn-lc/dsh-manual-brake/actions/workflows/ci.yml/badge.svg)](https://github.com/dawn-lc/dsh-manual-brake/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/dsh-brake.svg)](https://www.npmjs.com/package/dsh-brake)
+[![CI](https://github.com/dawn-lc/dsh-brake/actions/workflows/ci.yml/badge.svg)](https://github.com/dawn-lc/dsh-brake/actions/workflows/ci.yml)
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
 DeepSeek Harness（DSH）的手动刹车插件，让你在智能体工作时多两种控制：
@@ -16,7 +16,7 @@ DeepSeek Harness（DSH）的手动刹车插件，让你在智能体工作时多�
 ## 安装
 
 1. 打开 DSH，进入 **插件 → 添加插件**。
-2. 从 npm 安装 **dsh-manual-brake**；如果你已经有本地源码目录，也可以让插件管理指向该目录。
+2. 从 npm 安装 **dsh-brake**；如果你已经有本地源码目录，也可以让插件管理指向该目录。
 3. 在 **插件** 页面确认 **工具调用与模型请求手动刹车** 已启用。
 
 支持 DeepSeek Harness `0.3` 线从 `0.3.0-rc.2` 起的版本，以及 `0.4` 线从 `0.4.0-alpha.1` 起的版本。功能已在 `0.3.0-rc.2` 上验证，插件也已在 `0.3.0-rc.3` 和 `0.3.0-rc.4` 上成功加载，并已适配 `0.4.0-alpha.1` 且完成运行时核对。无需安装额外依赖。
@@ -139,9 +139,9 @@ DeepSeek Harness（DSH）的手动刹车插件，让你在智能体工作时多�
 
 ## 支持
 
-- 问题与功能请求：<https://github.com/dawn-lc/dsh-manual-brake/issues>
-- 源码与发布版本：<https://github.com/dawn-lc/dsh-manual-brake>
-- npm 包：<https://www.npmjs.com/package/dsh-manual-brake>
+- 问题与功能请求：<https://github.com/dawn-lc/dsh-brake/issues>
+- 源码与发布版本：<https://github.com/dawn-lc/dsh-brake>
+- npm 包：<https://www.npmjs.com/package/dsh-brake>
 
 报告问题时，请附上 DSH 版本、操作系统、受影响的工具名（不要附敏感信息），以及问题出在停靠条、查看代码、运行输出、结束还是结束并重试。不要在问题单中放入 API 密钥或完整的敏感命令。
 

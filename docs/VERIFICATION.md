@@ -9,6 +9,12 @@ Verification spans DSH `0.3.0-rc.2` (initial tool-call release), `0.3.0-rc.3`
 `0.4.0-alpha.1` (1.3.0 compatibility checks and 1.4.0 configuration checks).
 Older live runs were performed against older wording and are labeled accordingly.
 
+> Package-name note: the records below preserve the package, repository, module
+> and route names that were in use when each check ran. From `2.0.0` the npm
+> package and repository are named `dsh-brake`; the Client module id, route
+> base and config registration key use `dsh-brake`, while the bundle row id
+> and configForms namespace remain `manual-brake`.
+
 ## Automated checks
 
 ```text

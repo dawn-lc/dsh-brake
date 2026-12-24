@@ -1,5 +1,6 @@
 /**
- * Client half of Manual brake: a session-scoped dock above the composer that
+ * Client half of dsh-brake (row id: manual-brake; config namespace:
+ * manual-brake): a session-scoped dock above the composer that
  * lists every running tool call with its own End button, and shows a stalled
  * main model request with an End & retry action once its stream has been silent
  * for ten seconds.
@@ -12,14 +13,14 @@
  */
 
 window.__ModuleLoader__.load({
-  id: 'dsh-manual-brake',
+  id: 'dsh-brake',
   factory(require) {
     const React = require('react')
     const h = React.createElement
     const { useEffect, useRef, useState, useSyncExternalStore } = React
 
     const NS = 'manualBrake'
-    const BASE = '/api/local/dsh-manual-brake'
+    const BASE = '/api/local/dsh-brake'
     const STATUS_URL = BASE + '/status'
     const STOP_URL = BASE + '/stop'
     const DETAIL_URL = BASE + '/detail'
@@ -1498,7 +1499,7 @@ window.__ModuleLoader__.load({
           child.effect(
             () => configForms.whileServed([SETTINGS_NS], () => child.slots.inject('plugins.bundle.config', () => child.slots.register({
               name: 'plugins.bundle.config',
-              key: 'dsh-manual-brake',
+              key: 'dsh-brake',
               locale: NS,
             }, ConfigPage))),
             'manual-brake: config page',

@@ -194,7 +194,7 @@ function findConfigControl(tree, key) {
 
 test('client registers the supported DOM-free dock with complete localized option strings', () => {
   const client = loadClient()
-  assert.equal(client.definition.id, 'dsh-manual-brake')
+  assert.equal(client.definition.id, 'dsh-brake')
   assert.deepEqual(Array.from(client.exported.inject), ['slots', 'locale'])
   assert.equal(client.registration.options.name, 'conversation.input.dock')
   assert.equal(client.registration.options.id, 'manual-brake.active-calls')
@@ -227,7 +227,7 @@ test('client registers a Plugins-page config card driven by DSH configForms', as
   assert.deepEqual(mock.servedWith, ['manual-brake'])
   assert.ok(client.slotInjectNames.includes('plugins.bundle.config'))
   assert.equal(client.configRegistration.options.name, 'plugins.bundle.config')
-  assert.equal(client.configRegistration.options.key, 'dsh-manual-brake')
+  assert.equal(client.configRegistration.options.key, 'dsh-brake')
   assert.equal(client.configRegistration.options.locale, 'manualBrake')
   assert.equal(typeof client.configRegistration.renderer, 'function')
 

@@ -1,7 +1,7 @@
-# dsh-manual-brake
+# dsh-brake
 
-[![npm](https://img.shields.io/npm/v/dsh-manual-brake.svg)](https://www.npmjs.com/package/dsh-manual-brake)
-[![CI](https://github.com/dawn-lc/dsh-manual-brake/actions/workflows/ci.yml/badge.svg)](https://github.com/dawn-lc/dsh-manual-brake/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/dsh-brake.svg)](https://www.npmjs.com/package/dsh-brake)
+[![CI](https://github.com/dawn-lc/dsh-brake/actions/workflows/ci.yml/badge.svg)](https://github.com/dawn-lc/dsh-brake/actions/workflows/ci.yml)
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
 Manual brake for DeepSeek Harness (DSH) gives you two controls while the agent is
@@ -21,7 +21,7 @@ Read this in [Chinese](README.zh.md).
 ## Install
 
 1. Open DSH and go to **Plugins → Add plugin**.
-2. Install **dsh-manual-brake** from npm, or point the plugin manager at a local
+2. Install **dsh-brake** from npm, or point the plugin manager at a local
    checkout if you already have one.
 3. Make sure **Manual brake for tool calls and model requests** is enabled on
    the Plugins page.
@@ -240,11 +240,11 @@ is shown again. To go back to a default, pick its default value.
 ## Support
 
 - Bugs and feature requests:
-  <https://github.com/dawn-lc/dsh-manual-brake/issues>
+  <https://github.com/dawn-lc/dsh-brake/issues>
 - Source code and releases:
-  <https://github.com/dawn-lc/dsh-manual-brake>
+  <https://github.com/dawn-lc/dsh-brake>
 - npm package:
-  <https://www.npmjs.com/package/dsh-manual-brake>
+  <https://www.npmjs.com/package/dsh-brake>
 
 When reporting a bug, include your DSH version, operating system, the affected
 tool name (not its secrets), and whether the problem is with the dock, View
