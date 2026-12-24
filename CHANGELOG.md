@@ -4,6 +4,38 @@ All notable changes to `dsh-manual-brake` are documented here. The project
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] - 2026-12-24
+
+### Added
+
+- **Configuration panel** on the **Settings** tab of the plugin's page under
+  **Plugins → Manual brake for tool calls and model requests**, following the
+  same DSH-native pattern as `dsh-context`: a Host Config schema with live
+  (`.volatile()`) fields and a Client configuration card built on DSH's
+  `configForms`.
+- Preferences can be changed without editing YAML. Changes save automatically
+  to the DSH profile configuration, survive restarts, and apply to the dock
+  immediately:
+  - **Show call IDs in tool rows** — Show / Hide (default Show).
+  - **Treat a main model request as stalled after** — 5 / 10 / 15 / 30 / 60
+    seconds (default 10 seconds).
+  - **Show live output for built-in shell calls** — Show / Hide (default Show).
+  - **Live output limit** — 8,192 / 16,384 / 32,768 / 65,536 characters
+    (default 32,768 characters).
+- The configuration card and its settings are localized in all eight
+  languages. It shows loading, read-only, saving, saved, and save-failed states.
+
+### Notes
+
+- The existing default behavior is unchanged for installations that do not set
+  any preference. The dock still stays visible when idle, and Options/End
+  semantics are unchanged.
+- Saving goes through DSH's `configForms` and the profile configuration editor;
+  the plugin never edits `cordis.patch.yml` directly and stores no credentials.
+- `@deepseek-ai/schemastery` is now declared as a Host-provided peer (and a
+  development dependency for Schema tests). It is supplied by DSH at runtime;
+  no extra package is needed for normal installation.
+
 ## [1.3.0] - 2026-12-24
 
 ### Changed

@@ -20,14 +20,18 @@ reasonable best-effort window; this is a volunteer-maintained project.
 
 - **Local only.** The plugin runs inside DSH, makes no external network
   requests, and uses only the local connection to the DSH host. It writes no
-  configuration, credentials, or call records to disk. Active call state is
-  kept in the current DSH process memory and is cleared on restart.
+  credentials or call records to disk. Preferences you save on the plugin's
+  **Settings** tab are written to your DSH profile configuration by DSH's own
+  configuration editor, not by a private plugin file or external storage.
+  Active call state is kept in the current DSH process memory and is cleared on
+  restart.
 - **Owner-only controls.** The dock's controls are available through the local
   DSH interface to the owner of that DSH instance. They are not exposed as
   model-callable tools. The plugin adds no privilege beyond the DSH owner's
   existing authority.
-- **No new runtime dependencies.** The package requires no additional npm
-  packages at runtime.
+- **No new runtime dependencies to install.** The Host schema uses
+  `@deepseek-ai/schemastery`, which DSH supplies to its plugins; the package
+  needs no additional npm packages installed at runtime.
 - **Bounded, local call data.** The dock reads active-call metadata, the call's
   code/input, and available live output only for the current DSH session. This
   information stays on the local host.

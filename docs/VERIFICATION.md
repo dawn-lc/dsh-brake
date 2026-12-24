@@ -6,15 +6,15 @@ For design goals, architecture, contracts, and compatibility analysis, see
 
 Verification spans DSH `0.3.0-rc.2` (initial tool-call release), `0.3.0-rc.3`
 (model requests, 1.1.0), `0.3.0-rc.4` (1.2.0 load checks), and
-`0.4.0-alpha.1` (1.3.0 compatibility checks). Older live runs were performed
-against older wording and are labeled accordingly.
+`0.4.0-alpha.1` (1.3.0 compatibility checks and 1.4.0 configuration checks).
+Older live runs were performed against older wording and are labeled accordingly.
 
 ## Automated checks
 
 ```text
 npm test
-ℹ tests 49
-ℹ pass 49
+ℹ tests 56
+ℹ pass 56
 ℹ fail 0
 ```
 
@@ -26,7 +26,9 @@ explicit intent/note rendering, stop-option validation and quoting/length
 limits, PTC nested context forwarding, route validation and Host wiring, a real
 spawned child process terminated through the wrapper, model-request tracking and
 idle timing, stream pass-through/cleanup, model-retry cancel/follow-up wiring,
-and the client locale/no-DOM contract including the rendered idle dock.
+the Config schema, live Host preference reads, the client config page and
+configForms binding, and the client locale/no-DOM contract including the
+rendered idle dock.
 
 `npm pack --dry-run` is used before publishing to confirm the package includes
 the runtime files, locale JSON, icon, docs, both READMEs, and license while
@@ -329,6 +331,63 @@ controls in the real DSH UI. No CUA/operator automation was used.
   real UI clicks of **Options**, cancellation race, or an idle-dock screenshot
   on DSH `0.4.0-alpha.1`; those remain under the gaps below.
 
+## 1.4.0 configuration panel checks (DSH 0.4.0-alpha.1)
+
+- **Automated.** `npm test`: **56 passed, 0 failed**. New tests cover the native
+  Schemastery Config schema (all four fields volatile, defaults and allowed
+  choices), Host live reads with changing volatile getter values (live-output
+  hide short-circuit, output tail cap 8192 then 16384), the Settings
+  `configure({auto:false})` policy registration, the client config card
+  registration in `plugins.bundle.config` under key `dsh-manual-brake`,
+  loading/read-only/unavailable states, the saving state with disabled controls,
+  the saved notice, refused and thrown saves showing an alert while keeping the
+  old value, `form.set` writes, all eight locale dictionaries, and the dock's
+  use of the live preferences.
+- **Native schema on the live Host.** `cordis_inspect Config.listConfigs` with
+  `name: "dsh-manual-brake"` returned `status: "schema"` for entry
+  `include:manual-brake` (patch id `manual-brake`); the projected schema marked
+  `showCallIds`, `modelIdleSeconds`, `liveOutput`, and `liveOutputChars` with
+  `x-cordis.volatile: true` and their defaults.
+- **Settings policy and descriptor on the live Host.** A temporary read-only
+  probe (removed before commit) observed its `settings.describe()` entry as
+  `ns: "manual-brake"`, `autoGenerate: false`, with values
+  `showCallIds: "show"`, `modelIdleSeconds: "10"`, `liveOutput: "show"`,
+  `liveOutputChars: "32768"` and `user: {}`, matching the Client namespace and
+  defaults. The probe then tried `settings.update("manual-brake", {...})` from a
+  timer created inside the plugin's HMR transaction; DSH rejected it with
+  `HMR transactions cannot be nested`, so no test value was written to the
+  profile. A real browser save runs outside that HMR context through DSH's
+  remote settings path; actual browser-click persistence remains unverified
+  here. The temporary probe was removed from a saved clean copy, all probe files
+  were deleted, and the profile has no manual-brake config entry afterwards.
+- **Installed DSH source cross-check (not another live write).**
+  `dsh-client-ui-settings/src/client/config-form.ts` defines the shared form as
+  `getSnapshot()`, `subscribe(listener)` and `set(field, value):
+  Promise<boolean>`; `ConfigForms.get(namespace)` returns that form and
+  `whileServed(namespaces, register)` watches the namespaces in the settings
+  mirror. `cordis-plugin-loader/src/config/entry.ts` (`_commitVolatile`) parses a
+  volatile-only config update and calls `updateVolatile(ref, source)` on the
+  running fiber's references, so the Host's `configChoice(...).get()` sees the
+  new choice without a remount; `dsh-settings/src/schema.ts` reads the same
+  live references through `plainConfig`. The plugin's Client code follows those
+  contracts and the contract tests mirror them. The installed
+  `dsh-client-ui-plugin-manager/src/client/locales.ts` labels the detail tab
+  `unifiedSettings`: **Settings** (English) / **设置** (Chinese).
+- **Live Client slot.** After reloading the workspace bundle, live
+  `cordis_inspect Slots.listSubTree` for `plugins.bundle.config` listed
+  `{registrant: "Uv", key: "dsh-manual-brake", priority: 0, active: true}`;
+  `conversation.input.dock` still listed
+  `{id: "manual-brake.active-calls", order: 40, priority: 0, active: true}`.
+  `plugin_manager list_plugins` showed `include:manual-brake` active.
+- **Not manually clicked for 1.4.0.** The real configuration card on the
+  plugin's **Settings** tab, changing a select in the browser, DSH's profile
+  persistence after an actual UI save, and a restart round-trip were not
+  exercised by a human/UI automation. They are covered by the Config/configForms
+  contract tests and the live schema/slot checks only. DSH 0.4.0-alpha.1 names
+  the tab `Settings` in English and `设置` in Chinese (plugin-manager locale
+  keys `unifiedSettings`); the card is rendered by `plugins.bundle.config`
+  inside that tab panel.
+
 ## Remaining verification gaps
 
 - A live click on a nested subcall was not performed separately; nested rows,
@@ -336,5 +395,5 @@ controls in the real DSH UI. No CUA/operator automation was used.
   documented PTC behavior.
 - The English-locale UI was not visually toggled; all eight locale dictionaries
   and metadata files were parsed and validated.
-- The 1.2.0 and 1.3.0 live gaps listed above remain open until the user
+- The 1.2.0, 1.3.0, and 1.4.0 live gaps listed above remain open until the user
   exercises those controls in the running DSH page.

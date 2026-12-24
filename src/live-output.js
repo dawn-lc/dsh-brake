@@ -21,9 +21,11 @@ export const MAX_LIVE_OUTPUT_CHARS = 32768
  *
  * @param {any} ctx - Host plugin context (reads the optional `jobs` service).
  * @param {{ toolName: string, sessionId: string, startedAt: number, arguments: unknown }} record - active call.
+ * @param {number} [maxChars] - live tail cap; defaults to MAX_LIVE_OUTPUT_CHARS.
  * @returns {{ text: string, truncated: boolean } | undefined} live output when available.
  */
-export function readLiveToolOutput(ctx, record) {
+export function readLiveToolOutput(ctx, record, maxChars = MAX_LIVE_OUTPUT_CHARS) {
+  const limit = Number.isSafeInteger(maxChars) && maxChars > 0 ? maxChars : MAX_LIVE_OUTPUT_CHARS
   if (record.toolName !== 'bash' && record.toolName !== 'pwsh') return undefined
   if (record.arguments === null || typeof record.arguments !== 'object') return undefined
   const command = record.arguments.command
@@ -57,8 +59,8 @@ export function readLiveToolOutput(ctx, record) {
     return undefined
   }
   const text = Array.isArray(read?.chunks) ? read.chunks.map(chunk => chunk?.text ?? '').join('') : ''
-  if (text.length > MAX_LIVE_OUTPUT_CHARS) {
-    return { text: text.slice(text.length - MAX_LIVE_OUTPUT_CHARS), truncated: true }
+  if (text.length > limit) {
+    return { text: text.slice(text.length - limit), truncated: true }
   }
   return { text, truncated: read?.lossy === true }
 }

@@ -1,17 +1,36 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { apply, inject, name } from '../index.js'
+import { CONFIG_CHOICES, CONFIG_DEFAULTS, Config, apply, inject, name } from '../index.js'
 import { DETAIL_PATH, MODEL_RETRY_PATH, STATUS_PATH, STOP_PATH } from '../src/protocol.js'
 
-function createHost() {
+function createHost(config = {}, options = {}) {
   const listeners = new Map()
   const routes = new Map()
   const disposers = []
   const agents = new Map()
+  const jobs = options.jobs
+  const settings = options.settings
   const ctx = {
     get(name) {
-      return name === 'agents' ? { get: id => agents.get(id) } : undefined
+      if (name === 'agents') return { get: id => agents.get(id) }
+      if (name === 'jobs') return jobs
+      if (name === 'settings') return settings
+      return undefined
+    },
+    fiber: {},
+    inject(deps, callback) {
+      if (deps.includes('settings') && settings !== undefined) {
+        callback({
+          settings,
+          get: name => name === 'settings' ? settings : undefined,
+          effect(callback) {
+            const dispose = callback()
+            if (typeof dispose === 'function') disposers.push(dispose)
+            return dispose
+          },
+        })
+      }
     },
     logger: { warn() {} },
     on(event, listener) {
@@ -37,7 +56,7 @@ function createHost() {
       },
     },
   }
-  apply(ctx)
+  apply(ctx, config)
   return {
     listeners,
     routes,
@@ -74,6 +93,15 @@ async function status(host) {
   return response.json()
 }
 
+async function detail(host, sessionId, callId) {
+  const response = await host.routes.get(DETAIL_PATH).fetch(new Request('http://local' + DETAIL_PATH, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ sessionId, callId }),
+  }))
+  return response.json()
+}
+
 async function retryModel(host, sessionId, requestId) {
   const response = await host.routes.get(MODEL_RETRY_PATH).fetch(new Request('http://local' + MODEL_RETRY_PATH, {
     method: 'POST',
@@ -93,6 +121,88 @@ test('host registration exposes the four routes and declares its dependencies', 
     assert.equal(host.listeners.get('llm/stream').length, 1)
   } finally {
     return host.cleanup()
+  }
+})
+
+test('host Config is a native live schema with stable defaults and bounded choices', () => {
+  const parsed = Config({})
+  assert.equal(Config.dict.showCallIds.meta.volatile, true)
+  for (const key of Object.keys(CONFIG_DEFAULTS)) {
+    assert.equal(Config.dict[key].meta.volatile, true)
+    assert.equal(parsed[key].get(), CONFIG_DEFAULTS[key])
+    assert.ok(Array.isArray(CONFIG_CHOICES[key]))
+    assert.ok(CONFIG_CHOICES[key].includes(CONFIG_DEFAULTS[key]))
+  }
+  assert.deepEqual([...CONFIG_CHOICES.showCallIds], ['show', 'hide'])
+  assert.deepEqual([...CONFIG_CHOICES.liveOutput], ['show', 'hide'])
+  assert.equal(CONFIG_CHOICES.modelIdleSeconds.includes('10'), true)
+  assert.equal(CONFIG_CHOICES.liveOutputChars.includes('32768'), true)
+  assert.equal(Config({ modelIdleSeconds: '30', showCallIds: 'hide' }).modelIdleSeconds.get(), '30')
+  assert.equal(Config({ showCallIds: 'hide' }).showCallIds.get(), 'hide')
+})
+
+test('host reads live preferences on every detail read and the settings policy is registered', async () => {
+  const values = { showCallIds: 'show', modelIdleSeconds: '10', liveOutput: 'hide', liveOutputChars: '8192' }
+  const config = {}
+  for (const key of Object.keys(values)) {
+    config[key] = { get: () => values[key] }
+  }
+  const reads = []
+  const jobs = {
+    list: sessionId => {
+      assert.equal(sessionId, 'session-one')
+      return [{
+        id: 'job-config',
+        kind: 'bash',
+        label: 'echo configured',
+        startedAt: Date.now(),
+        attached: true,
+      }]
+    },
+    readAt: (id, from, sessionId) => {
+      reads.push({ id, from, sessionId })
+      return { chunks: [{ text: 'x'.repeat(20000) + 'TAIL', channel: 'stdout' }], lossy: false }
+    },
+  }
+  let registeredPolicy
+  const settings = {
+    configure(presentation, owner) {
+      registeredPolicy = { presentation, owner }
+      return () => {}
+    },
+  }
+  const host = createHost(config, { jobs, settings })
+  try {
+    assert.deepEqual(registeredPolicy.presentation, { auto: false })
+    assert.ok(registeredPolicy.owner !== undefined && registeredPolicy.owner !== null)
+    let release
+    const pending = host.listeners.get('tools/execute')[0](execution({
+      callId: 'call-config',
+      name: 'bash',
+      arguments: { command: 'echo configured' },
+    }), () => new Promise(resolve => { release = resolve }))
+    const hidden = await detail(host, 'session-one', 'call-config')
+    assert.equal(hidden.ok, true)
+    assert.equal(hidden.output.available, false)
+    assert.equal(reads.length, 0)
+
+    values.liveOutput = 'show'
+    values.liveOutputChars = '8192'
+    const capped = await detail(host, 'session-one', 'call-config')
+    assert.equal(capped.output.available, true)
+    assert.equal(capped.output.text.length, 8192)
+    assert.equal(capped.output.truncated, true)
+    assert.equal(capped.output.text.endsWith('TAIL'), true)
+    assert.deepEqual(reads, [{ id: 'job-config', from: 0, sessionId: 'session-one' }])
+
+    values.liveOutputChars = '16384'
+    const raised = await detail(host, 'session-one', 'call-config')
+    assert.equal(raised.output.text.length, 16384)
+    assert.equal(raised.output.truncated, true)
+    release({ isError: false, value: {}, content: [] })
+    await pending
+  } finally {
+    await host.cleanup()
   }
 })
 

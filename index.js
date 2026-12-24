@@ -17,6 +17,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import z from '@deepseek-ai/schemastery'
 import { createManualBrake, fuseSignals, manualStopResult } from './src/brake.js'
 import { readLiveToolOutput } from './src/live-output.js'
 import { createModelRequests } from './src/model-requests.js'
@@ -39,14 +40,56 @@ function createModelRetryMessage() {
   }
 }
 
+/** Selectable values for the user-facing preferences (also mirrored in client.js). */
+export const CONFIG_CHOICES = Object.freeze({
+  showCallIds: Object.freeze(['show', 'hide']),
+  modelIdleSeconds: Object.freeze(['5', '10', '15', '30', '60']),
+  liveOutput: Object.freeze(['show', 'hide']),
+  liveOutputChars: Object.freeze(['8192', '16384', '32768', '65536']),
+})
+
+/** Defaults preserve the behavior of earlier releases without an explicit config row. */
+export const CONFIG_DEFAULTS = Object.freeze({
+  showCallIds: 'show',
+  modelIdleSeconds: '10',
+  liveOutput: 'show',
+  liveOutputChars: '32768',
+})
+
+/**
+ * DSH reads this native Schemastery schema and projects only its volatile
+ * fields into the Plugins-page Configuration form. Volatile values are live
+ * references: the Host callback below reads the current `.get()` on every
+ * detail read, and the Client follows the same entry through configForms.
+ */
+export const Config = z.object({
+  showCallIds: z.union(['show', 'hide']).default(CONFIG_DEFAULTS.showCallIds).loose().volatile(),
+  modelIdleSeconds: z.union(['5', '10', '15', '30', '60']).default(CONFIG_DEFAULTS.modelIdleSeconds).loose().volatile(),
+  liveOutput: z.union(['show', 'hide']).default(CONFIG_DEFAULTS.liveOutput).loose().volatile(),
+  liveOutputChars: z.union(['8192', '16384', '32768', '65536']).default(CONFIG_DEFAULTS.liveOutputChars).loose().volatile(),
+})
+
+/** Read one live or plain config field with a safe default for injected tests. */
+function configChoice(config, key) {
+  let raw = config !== null && typeof config === 'object' ? config[key] : undefined
+  if (raw !== null && typeof raw === 'object' && typeof raw.get === 'function') {
+    try { raw = raw.get() } catch { raw = undefined }
+  }
+  return typeof raw === 'string' && CONFIG_CHOICES[key].includes(raw) ? raw : CONFIG_DEFAULTS[key]
+}
+
 /**
  * Mount the call-tracking pipeline, model-request watch, manual cancellation,
  * and owner-only routes.
  * @param {any} ctx - plugin context.
+ * @param {Record<string, unknown>} [config] - parsed live Config fields supplied by DSH.
  */
-export function apply(ctx) {
+export function apply(ctx, config = {}) {
   const registry = createManualBrake({
-    liveOutput: record => readLiveToolOutput(ctx, record),
+    liveOutput: record => {
+      if (configChoice(config, 'liveOutput') === 'hide') return undefined
+      return readLiveToolOutput(ctx, record, Number(configChoice(config, 'liveOutputChars')))
+    },
   })
   const modelRequests = createModelRequests()
 
@@ -134,4 +177,16 @@ export function apply(ctx) {
       await Promise.allSettled(disposers.map(dispose => Promise.resolve().then(() => dispose())))
     }
   }, 'manual-brake: owner-only routes')
+
+  // We ship a dedicated configuration page (registered by the Client below).
+  // Tell the optional DSH Settings service not to generate a second generic
+  // page for this same entry. If Settings is absent, everything still works.
+  if (typeof ctx.inject === 'function' && ctx.fiber !== undefined) {
+    ctx.inject(['settings'], child => {
+      if (typeof child.effect !== 'function') return
+      const settings = child.get?.('settings') ?? child.settings
+      if (settings === null || typeof settings !== 'object' || typeof settings.configure !== 'function') return
+      child.effect(() => settings.configure({ auto: false }, ctx.fiber), 'manual-brake: config page policy')
+    })
+  }
 }

@@ -35,8 +35,11 @@ README 设计段落中的内容已合并到这里；带日期的测试结果、�
 - **界面可长期共存。** 停靠条位于受支持的标准槽位，完全由插件自己的 React 子树
   构成，不查询、不测量、不修改其他插件的 DOM；它常驻可见，空闲时给出清晰提示而
   不是突然消失或改变布局。
-- **本地、最小权限、显式用户操作。** 插件不访问外部网络，不落盘保存配置或调用
-  内容；控制入口只面向当前 DSH 所有者的界面，不作为模型可调用的工具暴露。
+- **本地、最小权限、显式用户操作。** 插件不访问外部网络，不自行落盘保存调用
+  内容或凭据；用户显式保存的偏好通过 DSH 的配置编辑器存入配置档案。控制入口只
+  面向当前 DSH 所有者的界面，不作为模型可调用的工具暴露。
+- **偏好可配置且立即生效。** 需要按用户习惯调整的展示与阈值放入 DSH 原生
+  Config 表单，修改后热更新到停靠条；默认值保持既有行为。
 
 ### 非目标
 
@@ -72,8 +75,8 @@ DSH Host                                     浏览器 / Web Client
 
 | 路径 | 职责 |
 | --- | --- |
-| `index.js` | Host 插件入口：包装 `tools/execute`、观察 `llm/stream`、实现 `/model-retry` 的宿主动作、注册路由、在卸载时清理资源。 |
-| `client.js` | 无 DOM 依赖的 `conversation.input.dock` React 控制条；包含八种语言字典、每行操作、选项面板与空闲提示。 |
+| `index.js` | Host 插件入口：导出原生 Schemastery `Config`，包装 `tools/execute`、观察 `llm/stream`、实现 `/model-retry` 的宿主动作、注册路由与 Settings 页面策略。 |
+| `client.js` | 无 DOM 依赖的 `conversation.input.dock` React 控制条与 `plugins.bundle.config` 配置页；包含八种语言字典、每行操作、选项面板、空闲提示与 `configForms` 绑定。 |
 | `src/brake.js` | 按 `sessionId` + `callId` 隔离的调用登记表、信号融合、first-abort 记录、停止请求应用、结果与通知构造、调用输入格式化与摘要。 |
 | `src/live-output.js` | 可选的内置 `bash`/`pwsh` Job 输出读取与截断。 |
 | `src/model-requests.js` | 主 `llm/stream` 请求跟踪、活动时间戳与取走（take）逻辑。 |
@@ -244,7 +247,9 @@ Cancellation is cooperative; cleanup is not confirmed and partial side effects m
 - 通用 DSH 工具合同只在调用静止时交付输出。内置前台 `bash`/`pwsh` 在等待期间
   注册为 Job，所以 `src/live-output.js` 从 Job 输出环读取
   `jobs.readAt`；按 Session 所有者、工具类型、精确命令 label 与开始时间匹配到
-  当前活动调用，只保留最近 32,768 个字符（约 32 KiB）并报告截断/丢失。
+  当前活动调用，默认只保留最近 32,768 个字符（约 32 KiB）并报告截断/丢失。
+  `readLiveToolOutput(ctx, record, maxChars)` 接受 UI 配置的上限（8,192 /
+  16,384 / 32,768 / 65,536），非法值回退默认 32,768。
 - DSH 0.4 把内置前台 shell 调用注册为 `attached: true` 的前台 Job；UI Job
   列表和模型 `job_list` 工具会过滤它们，但原始 `JobRegistry.list(caller)` 仍
   返回当前所有者名下的 attached Job。`readLiveToolOutput` 直接读取这个原始
@@ -252,6 +257,8 @@ Cancellation is cooperative; cleanup is not confirmed and partial side effects m
   Job 的可见性，也不订阅 `JobEvent`（因此无须处理新增的 `detached` 事件变体）。
 - 其他工具返回 `{ available: false }`，面板说明原因；这类工具的输出在普通对话
   记录中提交后可见。不能靠读取终端卡片 DOM 来假装提供实时输出。
+- 当 `liveOutput` 偏好为 `hide` 时，Host 的 detail 读取直接返回不可用且不读取
+  Job 输出环；用户仍能看到调用代码/入参。
 
 ### 3.7 主模型请求观察与 End & retry
 
@@ -261,8 +268,10 @@ Cancellation is cooperative; cleanup is not confirmed and partial side effects m
   `startedAt`、`lastActivityAt`，每产生一个 chunk 更新活动时间；完成、出错或消费
   者提前 return 时移除记录。`/status` 在轮询时计算 `idleMs`。带 `purpose` 的
   请求不纳入主请求行，避免误操作。
-- 当主请求连续 `idleMs >= 10000`（10 秒，Client 常量）没有新输出时，Client
-  显示模型行。该阈值是轮询时的判定；新 chunk 会重置计时并让行在下一次轮询消失。
+- 当主请求连续 `idleMs >= modelIdleMs` 没有新输出时，Client 显示模型行。
+  `modelIdleSeconds` 偏好可选 5 / 10 / 15 / 30 / 60 秒，默认 10 秒
+  （`MODEL_IDLE_MS = 10000` 是配置缺失时的回退）。该阈值是轮询时的判定；新
+  chunk 会重置计时并让行在下一次轮询消失。
 - 点击 **End & retry** 时，Host 用请求的 Session 经 `ctx.get('agents')` 找到
   对应 Agent，仅在该 Agent 为 `running` 时调用
   `agent.cancel({ kind: 'user' }, { keepInbox: true })`，随后同步调用
@@ -288,26 +297,29 @@ A previous main model request produced no new output for a long period and was e
 - 通过标准 `conversation.input.dock` 列表槽位注册一个条目：
   `id: manual-brake.active-calls`、`order: 40`、`locale: manualBrake`。
   使用标准 `sessionId` prop 按当前会话过滤。Client 只依赖标准 React、Locale
-  服务、槽位与 `fetch`。
+  服务、槽位、`configForms`（可选）与 `fetch`。
 - 停靠条**始终渲染**，不会在空闲时返回 `null`。`calls` 与达到阈值的
   `stalledRequests` 都为空且无短暂反馈时，渲染带
   `data-manual-brake-idle` 的本地化提示（`dock.idle`）；活动行消失只移除行，
   停靠条位置与标题保持不变。短暂的成功/错误反馈仍按计时器消失并回到空闲提示。
 - UI 字符串位于 `client.js` 的 `STRINGS` 对象，八种 locale 为 `en`、`zh`、
   `ja`、`es`、`fr`、`de`、`ru`、`pt`；键集合必须一致，缺键时走 DSH 的语言
-  回退链。测试校验字典键齐全及非空。插件元数据在 `locale/*.json`。
+  回退链。配置页文案也在同一字典中。测试校验字典键齐全及非空。插件元数据在
+  `locale/*.json`。
 
 ### 4.2 轮询与行状态
 
 - 每 250 ms 轮询 `/status`（只请求当前会话；请求有超时与挂载清理），失败时保留
   上次确认的活动行。活动调用按 `callId` + Session 标识；新行有入场状态，静止后
-  从表中消失。主模型请求只显示 `idleMs >= 10000` 的行。
-- 每行显示 wire 工具名、参数摘要、完整 call id；嵌套子调用带 **Nested** 标签，
-  并与根排列在同一会话停靠条中。行占满宽度，摘要弹性伸缩，按钮在右。
+  从表中消失。主模型请求只显示 `idleMs >= modelIdleSeconds * 1000` 的行，默认
+  10 秒。
+- 每行显示 wire 工具名、参数摘要；完整 call id 由 `showCallIds` 偏好控制，默认
+  显示。嵌套子调用带 **Nested** 标签，并与根排列在同一会话停靠条中。行占满
+  宽度，摘要弹性伸缩，按钮在右。
 - 行按钮的无障碍名称包含工具名、完整 call id、嵌套/根区别与摘要；tooltip 同样
   包含完整 call id 与摘要，便于区分并行调用。
-- 轮询间隔、detail 刷新 700 ms、模型静默阈值 10 s、请求超时 10 s 都是 Client
-  常量；短暂反馈约数秒后清除。
+- 轮询间隔（250 ms）、detail 刷新（700 ms）、请求超时（10 s）与短暂反馈时长
+  是 Client 常量；模型静默阈值来自偏好（默认 10 s）；短暂反馈约数秒后清除。
 
 ### 4.3 View code / Live output
 
@@ -316,6 +328,9 @@ A previous main model request produced no new output for a long period and was e
   请求按调用记录 pending 状态；失败显示本地化错误并按需保留最后可见内容。
 - 面板显示 `detail.code` 在可滚动只读区；输出区在可用时显示文本，空输出显示
   空提示，不可用显示原因，截断显示提示。输出/输入都有界（见 §3.6）。
+- `liveOutput` 为 `hide` 时，面板保留调用代码/入参但隐藏运行输出区，并停止
+  detail 轮询；重新显示后，仍然展开的面板会重新开始刷新。Host 的 detail
+  结果即使返回输出，本地显示也由该偏好控制。
 
 ### 4.4 End 与 Options
 
@@ -357,6 +372,81 @@ A previous main model request produced no new output for a long period and was e
 - 样式只通过自有 `<style>` 与 `.dsh-mb-*` 类名，颜色/边框使用 DSH 主题的
   `--dsw-alias-*` 变量，不覆盖宿主或其他插件样式。
 
+### 4.7 配置面板与持久化（1.4.0）
+
+实现参考 `dsh-context` 的配置项方案：Host 导出原生 Schemastery `Config`，Client
+通过 DSH 的 `configForms` 共享表单和 `plugins.bundle.config` 插槽渲染自己的配置
+卡片，不自行改写 profile patch、不把偏好另存到 `localStorage` 或插件私有的
+磁盘文件。
+
+**Host Config schema。** `index.js` 导出 `Config = z.object({...})`（来自
+`@deepseek-ai/schemastery`）并同时导出 `CONFIG_CHOICES` / `CONFIG_DEFAULTS`
+供测试和文档核对。四个字段全部是 `.volatile()` 的封闭枚举（字符串值，便于
+DSH 表单和 profile JSON/YAML 无损往返）：
+
+| 字段 | 可选值 | 默认值 | 生效方式 |
+| --- | --- | --- | --- |
+| `showCallIds` | `show` / `hide` | `show` | Client 是否渲染每行的 `#callId` 文本；无障碍名称/tooltip 仍保留完整 ID 供区分并行调用。 |
+| `modelIdleSeconds` | `5` / `10` / `15` / `30` / `60` | `10` | Client 判定主模型请求行何时出现及何时允许 End & retry 的静默阈值。 |
+| `liveOutput` | `show` / `hide` | `show` | Client 是否显示运行输出区并轮询刷新；Host detail 读取是否尝试读取 Job 输出。 |
+| `liveOutputChars` | `8192` / `16384` / `32768` / `65536` | `32768` | Host `readLiveToolOutput` 保留的最近输出上限；`liveOutput=hide` 时 UI 禁用此项。 |
+
+DSH 0.4.0-alpha.1 的插件详情页把承载这个卡片的标签页标为 **Settings / 设置**
+（`plugins.bundle.config` 在该标签页的 `data-plugin-config` 面板中渲染，位于
+插件描述与各插件行之间）。它不是 DSH 一级设置页里的独立菜单项。
+
+`configChoice(config, key)` 每次读取都兼容 `.get()` 的 Volatile 引用和普通字符串；
+值不在 `CONFIG_CHOICES` 中或读取失败时回退到 `CONFIG_DEFAULTS`。因此 Host
+`apply(ctx, config)` 不需要缓存或订阅：`/detail` 下一次读取立即使用新上限，
+`liveOutput=hide` 立即短路为不可用。未设置配置时默认值与 1.3.0 前完全一致。
+
+**Host 页面策略。** `apply` 在 `ctx.inject(['settings'], ...)` 的可选子上下文里
+调用 `settings.configure({ auto: false }, ctx.fiber)`，声明本插件有自己的配置页，
+避免 DSH 自动生成重复页面。Settings 服务缺失时该注册被跳过，插件其余功能正常。
+`@deepseek-ai/schemastery` 作为 Host 提供的 peer dependency 声明，并由 DSH 的
+模块解析供给；开发/测试环境使用 devDependency。
+
+**Client 绑定。** `client.js` 的模块级 `settingsStore` 在
+`ctx.inject(['configForms'], ...)` 中：
+
+1. 用 `configForms.get('manual-brake')` 取得本插件的共享表单并通过
+   `settingsStore.attach(form)` 订阅。这个值是 Host 插件条目的 `options.id`
+   （`manual-brake`），也是 `settings.describe()` 的 `ns` 和 configForms 镜像
+   的 namespace；它不是 npm 包名，也不是 profile 列表里的 `include:manual-brake`。
+2. 用 `configForms.whileServed(['manual-brake'], ...)` 只在 Host 实际提供该命名
+   空间时注册 `plugins.bundle.config` 的 keyed 条目 `key: 'dsh-manual-brake'`、
+   `locale: manualBrake`。配置页组件 `ConfigPage` 只接收标准的 `t` prop，不读取
+   或修改 DOM。
+3. 将表单快照规范化为 `{ status, writable, value }`：`status` 为 `loading` /
+   `ready` / `unavailable`；`loading` 时显示“正在加载”并禁用选择，`ready` 且
+   `writable=false` 时显示只读说明并禁用选择，`unavailable` 时不渲染。选项只
+   允许已声明枚举，未知值回退默认。
+4. 用户改变 `<select>` 时调用 `form.set(key, value)`；这是 DSH `ConfigForm`
+   的公开原子写入 API，由 DSH 的 `remote:settings` 与 `configEditor` 校验、保存
+   到 profile 配置并触发 `settings/document-updated`。成功后快照更新并显示
+   “已保存”；失败（返回值 false 或抛错）显示可访问的 `role="alert"` 错误，保留
+   旧值。切换期间禁用选择并显示“正在保存…”。插件不直接调用
+   `configEditor.edit()`，也不自行重写 `cordis.patch.yml`。
+
+配置卡片分为三组：**工具调用**（显示调用 ID）、**模型请求**（静默阈值）、
+**运行输出**（是否显示实时输出、输出上限）。每行是一个带 `<label>` 的
+`<select>`，使用 `--dsw-alias-*` 主题变量；八种语言的
+`config.intro`/`config.group.*`/`config.showCallIds`/`config.modelIdleSeconds`/
+`config.seconds`/`config.liveOutput`/`config.liveOutputChars`/`config.chars`/
+`config.show`/`config.hide`/`config.loading`/`config.readOnly`/`config.saving`/
+`config.saved`/`config.saveFailed` 文案齐备。
+
+**实时应用到停靠条。** `ActiveCallsDock` 通过
+`useSyncExternalStore(settingsStore.subscribe, settingsStore.getSnapshot)` 订阅
+同一份快照：`showCallIds` 控制 ID 文本，`modelIdleSeconds` 参与
+`idleMs >= modelIdleMs` 的过滤，`liveOutput` 控制输出区和 detail 轮询，
+`liveOutputChars` 由 Host 的 detail 读取使用。由于所有字段都是 volatile，DSH
+不会重新挂载插件；偏好保存后 Client 表单快照与下一次 `/detail` 读取都立即更新。
+
+**持久化与安全边界。** 写入由 DSH 的 `configEditor` 串行化并校验，值随 profile
+配置在 DSH 重启后保留；改回默认值即恢复默认行为，清除 profile 中的相应覆盖也是
+DSH 自身的配置语义。配置不含凭据，也不通过插件路由暴露或写入。
+
 ## 5. 为什么按钮在输入框上方
 
 DSH `0.3.0-rc.2` 的卡片级 Client 槽位只有 `tool.call.toolview`（keyed，整体
@@ -384,6 +474,9 @@ DSH `0.3.0-rc.2` 的卡片级 Client 槽位只有 `tool.call.toolview`（keyed�
 | 仅跟踪主步骤模型请求 | 标题/时间线/压缩等带 `purpose` 的辅助请求不应误暴露给用户；没有活动流的已结束/退避中请求也不会显示。 |
 | 实时输出只支持 Job 型内置 shell | 通用工具没有流式通道；读取 Job 输出环是唯一可靠来源，其他工具明确显示不可用，不读取终端 DOM 伪装支持。 |
 | 停靠条常驻不自动隐藏 | 空闲时消失会让上方区域跳动、让用户怀疑插件失效；本地化空闲提示保留位置稳定性，同时清空活动行以降低干扰。 |
+| 配置面板复用 DSH 原生 `Config` / `configForms` / `plugins.bundle.config`（参考 `dsh-context`） | 复用 DSH 的 schema 校验、profile 持久化、版本冲突/只读拒绝和 `settings/document-updated` 热更新，不自行改写 profile patch，也不用浏览器私有存储导致多端偏好不一致。 |
+| 配置项采用封闭枚举并全部 `.volatile()` | 选项少而稳定，容易在八语言表单中呈现；volatile 更新无需重启或重新挂载插件，Host 与 Client 都立即读取新值。默认值保持既有行为。 |
+| 不提供隐藏整个停靠条的配置 | 用户明确要求停靠条常驻；可配置项只调整行内容、静默阈值与实时输出，不改变“始终可见”的承诺。 |
 | 无 DOM、自有 React 子树 | 槽位是公开合同；测量/定位其他插件 DOM 会随宿主布局升级而破裂。视觉上按钮在输入框上方是明确取舍。 |
 | 不暴露为模型可调用工具 | 这些是用户对当前运行的控制；让模型调用会扩大权限边界且可能被误触发为自我取消。 |
 
@@ -392,7 +485,8 @@ DSH `0.3.0-rc.2` 的卡片级 Client 槽位只有 `tool.call.toolview`（keyed�
 - 插件卸载/禁用时，Cordis effect 释放四条路由、`tools/execute` 与 `llm/stream`
   监听、登记表与控制器的上游监听；Client 清理轮询、detail 刷新计时器、挂起的
   fetch 控制器与短暂反馈计时器。禁用后停靠条与路由消失，正在运行的工具仍按 DSH
-  自己的上游取消机制行为。
+  自己的上游取消机制行为。`settings.configure` 策略、`configForms` 订阅、
+  `plugins.bundle.config` 注册与配置卡片样式也随各自的 effect 释放。
 - 调用在点击 End 前已结束：`/stop` 返回 `409 not_running`，Client 移除该行并
   显示“已不在运行”；不自动重试或取消其他调用。
 - 上游已先中止（进入前或活动期间）：`/stop` 返回 `409 already_cancelling`；
@@ -405,7 +499,12 @@ DSH `0.3.0-rc.2` 的卡片级 Client 槽位只有 `tool.call.toolview`（keyed�
   任何 Agent；找不到、空闲或外来的 Agent 也同样不动作。
 - 短时 `/status` 轮询失败保留上次确认的行；单次操作失败显示内联反馈，不把失败
   伪装成成功；成功的 End 以“Stopping…”等待真实静止而非直接移除。
-- 所有活动调用状态仅存 Host 进程内存，重启 DSH 清空；不写磁盘。
+- 配置页在命名空间尚未被 DSH Settings 提供时不注册，或显示加载/不可用状态；
+  只读环境禁用控件并显示说明；保存被拒绝或抛错时显示可访问的错误、保留旧值，
+  不伪称已保存。偏好保存后 DSH 的 volatile 更新不重启 Host/Client；更改即时
+  影响行显示、静默阈值、detail 输出与输出上限。
+- 所有活动调用状态仅存 Host 进程内存，重启 DSH 清空；插件不写磁盘。用户主动
+  保存的偏好由 DSH 的配置编辑器写入 profile 配置，重启后保留；未设置时使用默认值。
 
 ## 8. 安全设计
 
@@ -414,8 +513,11 @@ DSH `0.3.0-rc.2` 的卡片级 Client 槽位只有 `tool.call.toolview`（keyed�
   校验 `sessionId`/`callId`/`requestId` 的边界和 `intent`/`note` 的类型/枚举/
   长度，不信任 Client 的预校验。
 - **本地数据：** 插件不发起外部网络请求；Client 仅调用同源本地插件路由。
-  登记表保存在 Host 内存，不写配置、凭据或调用记录。`/status` 只返回汇总活动
-  元数据；`/detail` 返回单个活动调用代码/输出，仅 owner 可读。
+  登记表保存在 Host 内存，不写凭据或调用记录。用户主动保存的偏好通过 DSH
+  Settings 的 `configForms` 与 `configEditor` 写入 profile 配置；插件不直接
+  读写 `cordis.patch.yml`，不保存凭据，也不把偏好放进插件路由或外部存储。
+  `/status` 只返回汇总活动元数据；`/detail` 返回单个活动调用代码/输出，仅
+  owner 可读。
 - **模型可见信息的边界：** 显式 `intent` 与 `note` 被渲染进工具结果与持久通知，
   因此会成为 DSH 对话历史的一部分，效果类似用户消息。`note` 限长 280、trim，
   以 JSON 引号引用；不要把密钥或敏感信息写进备注。自由文本只作为用户提供的原因
@@ -427,7 +529,10 @@ DSH `0.3.0-rc.2` 的卡片级 Client 槽位只有 `tool.call.toolview`（keyed�
   Agent 调用公开 `Agent.cancel({ kind: 'user' }, { keepInbox: true })` 并追加
   可见重试消息，不能针对空闲、外来或不存在的 Agent。取消是协作式的，不构成
   沙箱或强制终止；first-abort 归因也不是安全边界。
-- **依赖：** 运行时不新增 npm 依赖；浏览器侧仅标准 React/Locale/槽位/fetch。
+- **依赖：** Host 的 `@deepseek-ai/schemastery` 是 DSH 提供的 peer dependency，
+  由 DSH 的 Host 模块解析供给；测试/开发环境使用 devDependency。正常运行无需
+  用户额外安装 npm 包；浏览器侧仍只使用标准 React/Locale/槽位/fetch 与可选的
+  `configForms` 服务。
 
 ## 9. 1.2.0 取消提示分析摘要
 
@@ -482,7 +587,7 @@ DSH `0.3.0-rc.4`。
 
 原审计文件 `docs/DSH-TOOL-CALL-IMPACT.md` 并入本节；它记录的是兼容性调查事实，
 不改变运行时行为。§10.1–§10.4 是 0.3.0-rc.4 的原始审计；§10.5 记录 1.3.0 对
-DSH 0.4.0-alpha.1 的适配。
+DSH 0.4.0-alpha.1 的适配；§10.6 记录 1.4.0 配置面板对 DSH Settings 的接入。
 
 ### 10.1 基线
 
@@ -541,7 +646,7 @@ DSH 0.4.0-alpha.1 的适配。
 
 ### 10.4 审计时期的验证与边界
 
-- 审计时期 `npm test`：31 项通过、0 失败、0 跳过（1.3.0 现为 49 项，见
+- 审计时期 `npm test`：31 项通过、0 失败、0 跳过（1.4.0 现为 56 项，见
   [VERIFICATION.md](VERIFICATION.md)）。
 - 独立冒烟：用 rc.4 允许的无 `description` 参数
   `{ command: 'echo rc4-omitted-description', run_in_background: false }` 驱动
@@ -627,6 +732,38 @@ CLI 均为 `0.4.0-alpha.1`；此时 npm registry 的 `@deepseek-ai/dsh` `latest`
 [VERIFICATION.md](VERIFICATION.md) 的通用未验证列表。安装的其他第三方插件
 （如 `dsh-fingerprint-lab`、`dsh-model-request-retry`）仍有各自的引擎警告，与本
 插件无关。
+
+### 10.6 配置面板对 DSH Settings / configForms 的接入（1.4.0）
+
+参考已安装的 `dsh-context@0.99.1`：它导出原生 Schemastery Config，将界面偏好
+声明为 `.volatile()` 字段，Client 通过 `configForms` 订阅 Host 表单，并以
+`plugins.bundle.config`（key 为包名）自绘配置卡片；Host 仅作为 Host 插件提供
+`systemPrompt` 等能力。Manual brake 采用同一模式，但本插件的配置只影响自身的
+Dock 与 Host detail 读取，不修改系统提示或其他插件。
+
+在已安装 DSH `0.4.0-alpha.1` 上读取的设置接口与实测结果：
+
+- `dsh-settings` 的 `describe()` 只投影 `entry.options.id` 命名空间下的
+  `.volatile()` 字段，`autoGenerate` 由 `settings.configure({auto}, ownerFiber)`
+  决定；`update`/`replace`/`mutate` 通过 `configEditor` 校验并写 profile，写入
+  后再次 `describe()` 才反映新值。`dsh-settings` 的 `schema.ts` 使用
+  Schemastery `toJSON()` 投影并在 `docs` 中提示 loose 枚举的校验限制；因此本插件
+  的运行时 `configChoice` 对未知/坏值再回退默认。
+- 真实 Host 运行时：`cordis_inspect Config.listConfigs` 对
+  `dsh-manual-brake` 报 `status: "schema"`，schema 中四个字段均为
+  `x-cordis.volatile: true`。只读临时探针的 `settings.describe()` 见
+  `ns: "manual-brake"`、`autoGenerate: false`，默认值与
+  `CONFIG_DEFAULTS` 一致；探针随后在 DSH 的 HMR 上下文内尝试调用
+  `settings.update()`，被 DSH 以 `HMR transactions cannot be nested` 拒绝
+  （探针定时器继承 HMR 事务的异步上下文），因此没有把测试值写入 profile。
+  该拒绝发生在探针调用方式，真实的 UI 配置写入走 DSH 独立远程请求，不受此上下文
+  限制；其客户端调用合同见 §4.7，Host 契约与 UI 状态由自动测试覆盖。
+- Client 实时插槽：`cordis_inspect Slots.listSubTree` 的
+  `plugins.bundle.config` 中出现 `{registrant: "Uv", key:
+  "dsh-manual-brake", priority: 0, active: true}`，`conversation.input.dock`
+  中 `manual-brake.active-calls` 仍为 active。插件设置页的客户端
+  `configForms` 绑定、选择变化调用 `form.set`、只读/加载/不可用/保存失败呈现与
+  八语言键集合由 `test/client-contract.test.js` 覆盖。
 
 ## 11. 文档职责
 

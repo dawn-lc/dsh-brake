@@ -10,7 +10,7 @@ working:
 - **Stop one tool call** that is taking too long or doing the wrong thing,
   without cancelling the rest of the agent's turn.
 - **End a stalled model request and ask for a retry** when the main response has
-  produced no new output for 10 seconds.
+  produced no new output for 10 seconds (by default).
 
 The controls live in a **Running tool calls** dock directly above the message
 box. The dock is always visible, even when nothing is running. It shows a short
@@ -67,9 +67,10 @@ it:
 | `run_code` / `cua_run_code` | The program code | No |
 | Other tools | The command when available, otherwise formatted input | No |
 
-Live output shows the most recent 32,768 characters and marks the text when it
-is truncated. The View code panel shows up to 65,536 characters of call input.
-For tools without live output, wait for the result to appear in the normal
+By default, live output shows the most recent 32,768 characters and marks the
+text when it is truncated. The View code panel shows up to 65,536 characters of
+call input. You can change the live output limit on the plugin's **Settings**
+tab. For tools without live output, wait for the result to appear in the normal
 conversation.
 
 ### Stop a tool call
@@ -106,9 +107,10 @@ original cancellation result is kept and no manual-stop notice is added.
 
 ### End a stalled model request
 
-When a **main** model request has produced no new output for 10 seconds, the
-dock shows a **Model request** row with the provider/model, the silent seconds,
-and an **End & retry** button.
+When a **main** model request has produced no new output for 10 seconds (by
+default), the dock shows a **Model request** row with the provider/model, the
+silent seconds, and an **End & retry** button. You can change the wait time on
+the plugin's **Settings** tab.
 
 Clicking **End & retry** ends the current agent turn, including the stalled
 model request, and queues a visible follow-up message asking the agent to retry
@@ -152,13 +154,32 @@ and was ended at your request, and that you explicitly asked the agent to retry
 from the existing conversation history. The cancelled turn ends with DSH's
 normal user-cancellation record, not a manual tool stop.
 
+## Configuration
+
+Open **Plugins**, select **Manual brake for tool calls and model requests**, and
+open its **Settings** tab. Use the configuration card at the top of that tab.
+Changes save automatically in your DSH profile and apply to the dock immediately
+without a restart.
+
+| Setting | What it controls | Choices | Default |
+| --- | --- | --- | --- |
+| **Show call IDs in tool rows** | Whether the full call ID is visible in each tool row | Show / Hide | Show |
+| **Treat a main model request as stalled after** | How long a main model request must go without new output before its row appears | 5 / 10 / 15 / 30 / 60 seconds | 10 seconds |
+| **Show live output for built-in shell calls** | Whether View code shows running output for the built-in `bash` and `pwsh` tools | Show / Hide | Show |
+| **Live output limit** | How much of the most recent live output is shown | 8,192 / 16,384 / 32,768 / 65,536 characters | 32,768 characters |
+
+Hiding live output still lets you inspect the call code and input; it also
+disables the live output limit choice until live output is shown again. To go
+back to a default, pick its default value.
+
 ## Privacy
 
 - The plugin makes no external network requests. It runs locally inside DSH
   and uses only the local connection to the DSH host.
 - Active call state is held in memory for the current DSH process and is
-  cleared when DSH restarts. The plugin writes no configuration or credentials
-  to disk.
+  cleared when DSH restarts. The plugin writes no credentials or call records
+  to disk. Preferences you save on the **Settings** tab are stored in your DSH
+  profile configuration by DSH.
 - The controls are available only to you through the local DSH interface. They
   are not exposed as tools the agent can call.
 - An intent or note you enter in **Options** becomes part of the conversation
@@ -187,9 +208,10 @@ normal user-cancellation record, not a manual tool stop.
   stops. Already queued input is kept, and the retry starts as a new visible
   user turn. It is not a transparent retry of just one attempt.
 - **Only main model requests are tracked.** Auxiliary requests are not listed.
-  A model row appears only after 10 seconds without any new output and
-  disappears when output resumes. A request that has already finished, or is
-  waiting between automatic retries, has no active row.
+  A model row appears only after the configured wait time without any new
+  output (10 seconds by default) and disappears when output resumes. A request
+  that has already finished, or is waiting between automatic retries, has no
+  active row.
 - **Tool End does not change the model request or system prompt.** It produces
   the failed tool result and notice described above. Only model **End & retry**
   adds a visible retry message.
@@ -202,11 +224,11 @@ normal user-cancellation record, not a manual tool stop.
 | --- | --- |
 | The dock is not visible | Confirm the bundle is enabled on the Plugins page and refresh the DSH page. When enabled, the dock should always show at least its idle note. |
 | A tool is running but has no row | Only calls that have actually started are listed. Calls still being prepared, waiting for approval, or already finished do not appear. |
-| A tool is preparing but there is no End button | The call has not started yet. If its model request stays silent for 10 seconds, use the separate **Model request** row. |
+| A tool is preparing but there is no End button | The call has not started yet. If its model request stays silent for the configured wait time (10 seconds by default), use the separate **Model request** row. |
 | **View code** says the input could not be loaded | The call may have finished between the refresh and the click. View code works only while the call is active. |
 | Live output is unavailable | Live output is supported only for the built-in `bash` and `pwsh` tools. Wait for the result in the normal conversation for other tools. |
 | The button stays on **Stopping…** | The tool has not finished yet. Some in-process tools cannot be stopped quickly; use DSH's turn-stop control as a fallback. |
-| No **Model request** row during a long wait | Only the main model request appears, and only after 10 seconds with no new output. New output resets the wait. Auxiliary requests are excluded. If the request just finished or is waiting between automatic retries, there is no active row. |
+| No **Model request** row during a long wait | Only the main model request appears, and only after the configured wait time with no new output (10 seconds by default). New output resets the wait. Auxiliary requests are excluded. If the request just finished or is waiting between automatic retries, there is no active row. |
 | **End & retry** says the request is no longer running | The request finished, or new output resumed and reset the timer before you clicked. Nothing was cancelled. Check the conversation for the latest state. |
 | **End** says the call is already being cancelled | A timeout, the agent, or a parent program began cancelling the call first. Wait for that original result; no manual-stop notice was added. |
 | The agent received a different follow-up than expected | Check **Options** before clicking End. By default no reason or follow-up is sent; **Retry this call**, **Do not retry this call**, and the optional note are sent only when you enter them. |

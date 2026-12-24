@@ -16,7 +16,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react')
     const h = React.createElement
-    const { useEffect, useRef, useState } = React
+    const { useEffect, useRef, useState, useSyncExternalStore } = React
 
     const NS = 'manualBrake'
     const BASE = '/api/local/dsh-manual-brake'
@@ -29,6 +29,86 @@ window.__ModuleLoader__.load({
     const FEEDBACK_MS = 4200
     const REQUEST_TIMEOUT_MS = 10000
     const MODEL_IDLE_MS = 10000
+    const SETTINGS_NS = 'manual-brake'
+    const SETTINGS_DEFAULTS = Object.freeze({
+      showCallIds: 'show',
+      modelIdleSeconds: '10',
+      liveOutput: 'show',
+      liveOutputChars: '32768',
+    })
+    const SETTINGS_CHOICES = Object.freeze({
+      showCallIds: Object.freeze(['show', 'hide']),
+      modelIdleSeconds: Object.freeze(['5', '10', '15', '30', '60']),
+      liveOutput: Object.freeze(['show', 'hide']),
+      liveOutputChars: Object.freeze(['8192', '16384', '32768', '65536']),
+    })
+
+    function normalizeSettings(value) {
+      const source = value !== null && typeof value === 'object' ? value : {}
+      const result = {}
+      for (const key of Object.keys(SETTINGS_DEFAULTS)) {
+        result[key] = SETTINGS_CHOICES[key].includes(source[key]) ? source[key] : SETTINGS_DEFAULTS[key]
+      }
+      return result
+    }
+
+    function sameSettings(left, right) {
+      for (const key of Object.keys(SETTINGS_DEFAULTS)) {
+        if (left[key] !== right[key]) return false
+      }
+      return true
+    }
+
+    // Shared between the dock (reads live preferences) and the Plugins-page
+    // configuration card (writes through DSH's configForms service).
+    function createSettingsStore() {
+      const listeners = new Set()
+      let form = null
+      let unsubscribeForm = null
+      let snapshot = Object.freeze({ status: 'loading', writable: false, value: SETTINGS_DEFAULTS })
+      const emit = () => {
+        for (const listener of [...listeners]) listener()
+      }
+      const sync = () => {
+        if (form === null) return
+        let state
+        try { state = form.getSnapshot() } catch { return }
+        if (state === null || typeof state !== 'object') return
+        const status = state.status === 'ready' || state.status === 'unavailable' ? state.status : 'loading'
+        const writable = state.writable === true
+        const value = normalizeSettings(state.value)
+        if (status === snapshot.status && writable === snapshot.writable && sameSettings(value, snapshot.value)) return
+        snapshot = Object.freeze({ status, writable, value })
+        emit()
+      }
+      return {
+        getSnapshot: () => snapshot,
+        subscribe(listener) {
+          listeners.add(listener)
+          return () => { listeners.delete(listener) }
+        },
+        attach(next) {
+          if (form !== null && unsubscribeForm !== null) unsubscribeForm()
+          form = next
+          unsubscribeForm = typeof next.subscribe === 'function' ? next.subscribe(sync) : null
+          sync()
+          return () => {
+            if (form !== next) return
+            if (unsubscribeForm !== null) unsubscribeForm()
+            unsubscribeForm = null
+            form = null
+            snapshot = Object.freeze({ status: 'loading', writable: false, value: SETTINGS_DEFAULTS })
+            emit()
+          }
+        },
+        async set(key, value) {
+          if (form === null || !SETTINGS_CHOICES[key]?.includes(value)) return false
+          try { return await form.set(key, value) === true } catch { return false }
+        },
+      }
+    }
+
+    const settingsStore = createSettingsStore()
 
     /* ------------------------------------------------------------- strings */
 
@@ -75,6 +155,23 @@ window.__ModuleLoader__.load({
         'toast.modelNotRunning': 'This model request is no longer running.',
         'toast.modelRetrying': 'Ended the stalled request. The Agent will retry from the existing history.',
         'toast.modelFailed': 'Could not end and retry this model request. Please try again.',
+        'config.intro': "Changes save automatically and apply to the dock immediately.",
+        'config.loading': "Loading preferences…",
+        'config.readOnly': "These preferences are read-only in this environment.",
+        'config.group.toolCalls': "Tool calls",
+        'config.group.modelRequests': "Model requests",
+        'config.group.liveOutput': "Live output",
+        'config.showCallIds': "Show call IDs in tool rows",
+        'config.modelIdleSeconds': "Treat a main model request as stalled after",
+        'config.seconds': "{seconds} seconds",
+        'config.liveOutput': "Show live output for built-in shell calls",
+        'config.liveOutputChars': "Live output limit",
+        'config.chars': "{count} characters",
+        'config.show': "Show",
+        'config.hide': "Hide",
+        'config.saving': "Saving…",
+        'config.saved': "Preference saved.",
+        'config.saveFailed': "Could not save this preference. Try again.",
       },
       zh: {
         'dock.label': '运行中的工具调用',
@@ -118,6 +215,23 @@ window.__ModuleLoader__.load({
         'toast.modelNotRunning': '该模型请求已不在运行。',
         'toast.modelRetrying': '已结束无响应的模型请求，智能体将基于现有历史重试。',
         'toast.modelFailed': '无法结束并重试该模型请求，请重试。',
+        'config.intro': "更改会自动保存，并立即应用到停靠条。",
+        'config.loading': "正在加载偏好设置…",
+        'config.readOnly': "这些偏好在当前环境中为只读。",
+        'config.group.toolCalls': "工具调用",
+        'config.group.modelRequests': "模型请求",
+        'config.group.liveOutput': "运行输出",
+        'config.showCallIds': "在工具调用行中显示调用 ID",
+        'config.modelIdleSeconds': "主模型请求静默多久后视为无响应",
+        'config.seconds': "{seconds} 秒",
+        'config.liveOutput': "内置 shell 调用运行时显示实时输出",
+        'config.liveOutputChars': "实时输出上限",
+        'config.chars': "{count} 个字符",
+        'config.show': "显示",
+        'config.hide': "隐藏",
+        'config.saving': "正在保存…",
+        'config.saved': "偏好设置已保存。",
+        'config.saveFailed': "无法保存该偏好设置，请重试。",
       },
       ja: {
         'dock.label': '実行中のツール呼び出し',
@@ -161,6 +275,23 @@ window.__ModuleLoader__.load({
         'toast.modelNotRunning': 'このモデルリクエストは現在実行されていません。',
         'toast.modelRetrying': '応答のないリクエストを終了しました。エージェントは既存の履歴から再試行します。',
         'toast.modelFailed': 'このモデルリクエストを終了して再試行できませんでした。もう一度お試しください。',
+        'config.intro': "変更は自動的に保存され、ドックへすぐ反映されます。",
+        'config.loading': "設定を読み込み中…",
+        'config.readOnly': "この環境ではこれらの設定は読み取り専用です。",
+        'config.group.toolCalls': "ツール呼び出し",
+        'config.group.modelRequests': "モデルリクエスト",
+        'config.group.liveOutput': "リアルタイム出力",
+        'config.showCallIds': "ツール行に呼び出し ID を表示",
+        'config.modelIdleSeconds': "メインモデルリクエストを無応答とみなすまでの時間",
+        'config.seconds': "{seconds} 秒",
+        'config.liveOutput': "組み込みシェル呼び出しの実行中にリアルタイム出力を表示",
+        'config.liveOutputChars': "リアルタイム出力の上限",
+        'config.chars': "{count} 文字",
+        'config.show': "表示",
+        'config.hide': "非表示",
+        'config.saving': "保存中…",
+        'config.saved': "設定を保存しました。",
+        'config.saveFailed': "この設定を保存できませんでした。もう一度お試しください。",
       },
       es: {
         'dock.label': 'Llamadas a herramientas en ejecución',
@@ -204,6 +335,23 @@ window.__ModuleLoader__.load({
         'toast.modelNotRunning': 'Esta solicitud al modelo ya no está en ejecución.',
         'toast.modelRetrying': 'Se finalizó la solicitud sin respuesta. El agente reintentará con el historial existente.',
         'toast.modelFailed': 'No se pudo finalizar y reintentar esta solicitud al modelo. Inténtalo de nuevo.',
+        'config.intro': "Los cambios se guardan automáticamente y se aplican al dock de inmediato.",
+        'config.loading': "Cargando preferencias…",
+        'config.readOnly': "Estas preferencias son de solo lectura en este entorno.",
+        'config.group.toolCalls': "Llamadas a herramientas",
+        'config.group.modelRequests': "Solicitudes al modelo",
+        'config.group.liveOutput': "Salida en vivo",
+        'config.showCallIds': "Mostrar los ID de llamada en las filas de herramientas",
+        'config.modelIdleSeconds': "Considerar una solicitud principal al modelo sin respuesta tras",
+        'config.seconds': "{seconds} segundos",
+        'config.liveOutput': "Mostrar la salida en vivo de las llamadas a shell integradas",
+        'config.liveOutputChars': "Límite de salida en vivo",
+        'config.chars': "{count} caracteres",
+        'config.show': "Mostrar",
+        'config.hide': "Ocultar",
+        'config.saving': "Guardando…",
+        'config.saved': "Preferencia guardada.",
+        'config.saveFailed': "No se pudo guardar esta preferencia. Inténtalo de nuevo.",
       },
       fr: {
         'dock.label': "Appels d'outils en cours",
@@ -247,6 +395,23 @@ window.__ModuleLoader__.load({
         'toast.modelNotRunning': "Cette requête modèle n'est plus en cours.",
         'toast.modelRetrying': "La requête sans réponse a été arrêtée. L'agent va réessayer avec l'historique existant.",
         'toast.modelFailed': "Impossible d'arrêter et de relancer cette requête modèle. Veuillez réessayer.",
+        'config.intro': "Les modifications sont enregistrées automatiquement et s'appliquent immédiatement à la barre.",
+        'config.loading': "Chargement des préférences…",
+        'config.readOnly': "Ces préférences sont en lecture seule dans cet environnement.",
+        'config.group.toolCalls': "Appels d'outils",
+        'config.group.modelRequests': "Requêtes modèle",
+        'config.group.liveOutput': "Sortie en direct",
+        'config.showCallIds': "Afficher les ID d'appel dans les lignes d'outils",
+        'config.modelIdleSeconds': "Considérer une requête modèle principale comme bloquée après",
+        'config.seconds': "{seconds} secondes",
+        'config.liveOutput': "Afficher la sortie en direct des appels de shell intégrés",
+        'config.liveOutputChars': "Limite de sortie en direct",
+        'config.chars': "{count} caractères",
+        'config.show': "Afficher",
+        'config.hide': "Masquer",
+        'config.saving': "Enregistrement…",
+        'config.saved': "Préférence enregistrée.",
+        'config.saveFailed': "Impossible d'enregistrer cette préférence. Veuillez réessayer.",
       },
       de: {
         'dock.label': 'Laufende Tool-Aufrufe',
@@ -290,6 +455,23 @@ window.__ModuleLoader__.load({
         'toast.modelNotRunning': 'Diese Modellanfrage läuft nicht mehr.',
         'toast.modelRetrying': 'Die nicht antwortende Anfrage wurde beendet. Der Agent versucht es mit dem vorhandenen Verlauf erneut.',
         'toast.modelFailed': 'Die Modellanfrage konnte nicht beendet und erneut versucht werden. Bitte erneut versuchen.',
+        'config.intro': "Änderungen werden automatisch gespeichert und sofort auf das Dock angewendet.",
+        'config.loading': "Einstellungen werden geladen…",
+        'config.readOnly': "Diese Einstellungen sind in dieser Umgebung schreibgeschützt.",
+        'config.group.toolCalls': "Tool-Aufrufe",
+        'config.group.modelRequests': "Modellanfragen",
+        'config.group.liveOutput': "Live-Ausgabe",
+        'config.showCallIds': "Aufruf-IDs in Tool-Zeilen anzeigen",
+        'config.modelIdleSeconds': "Eine Haupt-Modellanfrage gilt als nicht antwortend nach",
+        'config.seconds': "{seconds} Sekunden",
+        'config.liveOutput': "Live-Ausgabe für integrierte Shell-Aufrufe anzeigen",
+        'config.liveOutputChars': "Limit für Live-Ausgabe",
+        'config.chars': "{count} Zeichen",
+        'config.show': "Anzeigen",
+        'config.hide': "Ausblenden",
+        'config.saving': "Wird gespeichert…",
+        'config.saved': "Einstellung gespeichert.",
+        'config.saveFailed': "Diese Einstellung konnte nicht gespeichert werden. Bitte erneut versuchen.",
       },
       ru: {
         'dock.label': 'Выполняющиеся вызовы инструментов',
@@ -333,6 +515,23 @@ window.__ModuleLoader__.load({
         'toast.modelNotRunning': 'Этот запрос к модели больше не выполняется.',
         'toast.modelRetrying': 'Запрос без ответа завершён. Агент повторит его с существующей историей.',
         'toast.modelFailed': 'Не удалось завершить и повторить запрос к модели. Попробуйте ещё раз.',
+        'config.intro': "Изменения сохраняются автоматически и сразу применяются к панели.",
+        'config.loading': "Загрузка настроек…",
+        'config.readOnly': "В этой среде эти настройки доступны только для чтения.",
+        'config.group.toolCalls': "Вызовы инструментов",
+        'config.group.modelRequests': "Запросы к модели",
+        'config.group.liveOutput': "Вывод в реальном времени",
+        'config.showCallIds': "Показывать ID вызова в строках инструментов",
+        'config.modelIdleSeconds': "Считать основной запрос к модели зависшим после",
+        'config.seconds': "{seconds} с",
+        'config.liveOutput': "Показывать вывод в реальном времени для встроенных вызовов оболочки",
+        'config.liveOutputChars': "Лимит вывода в реальном времени",
+        'config.chars': "{count} символов",
+        'config.show': "Показать",
+        'config.hide': "Скрыть",
+        'config.saving': "Сохранение…",
+        'config.saved': "Настройка сохранена.",
+        'config.saveFailed': "Не удалось сохранить эту настройку. Попробуйте ещё раз.",
       },
       pt: {
         'dock.label': 'Chamadas de ferramentas em execução',
@@ -376,6 +575,23 @@ window.__ModuleLoader__.load({
         'toast.modelNotRunning': 'Este pedido ao modelo não está mais em execução.',
         'toast.modelRetrying': 'O pedido sem resposta foi encerrado. O agente tentará novamente com o histórico existente.',
         'toast.modelFailed': 'Não foi possível encerrar e tentar novamente este pedido ao modelo. Tente novamente.',
+        'config.intro': "As alterações são salvas automaticamente e aplicadas à barra imediatamente.",
+        'config.loading': "Carregando preferências…",
+        'config.readOnly': "Estas preferências são somente leitura neste ambiente.",
+        'config.group.toolCalls': "Chamadas de ferramenta",
+        'config.group.modelRequests': "Pedidos ao modelo",
+        'config.group.liveOutput': "Saída ao vivo",
+        'config.showCallIds': "Mostrar IDs de chamada nas linhas de ferramenta",
+        'config.modelIdleSeconds': "Considerar um pedido principal ao modelo sem resposta após",
+        'config.seconds': "{seconds} segundos",
+        'config.liveOutput': "Mostrar saída ao vivo para chamadas de shell integradas",
+        'config.liveOutputChars': "Limite da saída ao vivo",
+        'config.chars': "{count} caracteres",
+        'config.show': "Mostrar",
+        'config.hide': "Ocultar",
+        'config.saving': "Salvando…",
+        'config.saved': "Preferência salva.",
+        'config.saveFailed': "Não foi possível salvar esta preferência. Tente novamente.",
       },
     }
 
@@ -423,6 +639,21 @@ window.__ModuleLoader__.load({
       '.dsh-mb-feedback-ok{color:var(--dsw-alias-label-secondary)}',
       '.dsh-mb-empty{padding:3px 4px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}',
       '@media (prefers-reduced-motion:reduce){.dsh-mb-stop,.dsh-mb-view{transition:none}}',
+    ].join('')
+
+    const CONFIG_CSS = [
+      '.dsh-mb-config{display:flex;flex-direction:column;padding:4px 0;color:var(--dsw-alias-label-primary)}',
+      '.dsh-mb-config-intro{margin:0 0 2px;color:var(--dsw-alias-label-secondary);font-size:13px;line-height:20px}',
+      '.dsh-mb-config-note{margin:6px 0 0;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px;overflow-wrap:anywhere}',
+      '.dsh-mb-config-error{color:var(--dsw-alias-state-error-primary)}',
+      '.dsh-mb-config-group{padding:14px 0;border-top:1px solid var(--dsw-alias-border-l1)}',
+      '.dsh-mb-config-group-title{margin-bottom:2px;font-size:15px;font-weight:600;line-height:22px;color:var(--dsw-alias-label-primary)}',
+      '.dsh-mb-config-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:8px 0;cursor:pointer}',
+      '.dsh-mb-config-label{flex:1 1 auto;min-width:0;font-size:14px;line-height:22px;color:var(--dsw-alias-label-primary)}',
+      '.dsh-mb-config-select{box-sizing:border-box;flex:none;min-width:140px;max-width:60%;height:34px;margin:0;padding:0 9px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;line-height:20px;cursor:pointer}',
+      '.dsh-mb-config-select:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}',
+      '.dsh-mb-config-select:disabled{cursor:default;opacity:.55}',
+      '@media (max-width:520px){.dsh-mb-config-row{align-items:flex-start;flex-direction:column;gap:4px}.dsh-mb-config-select{max-width:100%}}',
     ].join('')
 
     /* --------------------------------------------------------------- wire */
@@ -614,7 +845,91 @@ window.__ModuleLoader__.load({
       ])
     }
 
+    function ConfigPage({ t }) {
+      const snapshot = useSyncExternalStore(settingsStore.subscribe, settingsStore.getSnapshot)
+      const [busyKey, setBusyKey] = useState(null)
+      const [notice, setNotice] = useState(null)
+      if (snapshot.status === 'unavailable') return null
+      const ready = snapshot.status === 'ready'
+      const editable = ready && snapshot.writable === true
+      const value = snapshot.value
+      const save = (key, next) => {
+        if (!editable || busyKey !== null || value[key] === next) return
+        setBusyKey(key)
+        setNotice(null)
+        return settingsStore.set(key, next).then((ok) => {
+          setBusyKey(current => current === key ? null : current)
+          setNotice(ok ? { tone: 'ok', text: t('config.saved') } : { tone: 'error', text: t('config.saveFailed') })
+        }, () => {
+          setBusyKey(current => current === key ? null : current)
+          setNotice({ tone: 'error', text: t('config.saveFailed') })
+        })
+      }
+      const row = (key, label, options) => {
+        const disabled = !editable || busyKey !== null || (key === 'liveOutputChars' && value.liveOutput === 'hide')
+        return h('label', { key, className: 'dsh-mb-config-row' }, [
+          h('span', { key: 'label', className: 'dsh-mb-config-label' }, label),
+          h('select', {
+            key: 'select',
+            className: 'dsh-mb-config-select',
+            value: value[key],
+            disabled,
+            'data-manual-brake-setting': key,
+            onChange: event => save(key, event.target.value),
+          }, options.map(option => h('option', { key: option.value, value: option.value }, option.label))),
+        ])
+      }
+      const showOptions = [
+        { value: 'show', label: t('config.show') },
+        { value: 'hide', label: t('config.hide') },
+      ]
+      const noticeNode = notice === null
+        ? null
+        : h('p', {
+          key: 'notice',
+          className: 'dsh-mb-config-note' + (notice.tone === 'error' ? ' dsh-mb-config-error' : ''),
+          role: notice.tone === 'error' ? 'alert' : 'status',
+          'data-manual-brake-config-notice': notice.tone,
+        }, notice.text)
+      return h(React.Fragment, null,
+        h('style', { key: 'style' }, CONFIG_CSS),
+        h('div', { key: 'config', className: 'dsh-mb-config', 'data-manual-brake-config': '' }, [
+          h('p', { key: 'intro', className: 'dsh-mb-config-intro' }, t('config.intro')),
+          !ready
+            ? h('p', { key: 'loading', className: 'dsh-mb-config-note', role: 'status' }, t('config.loading'))
+            : null,
+          ready && !snapshot.writable
+            ? h('p', { key: 'readonly', className: 'dsh-mb-config-note', role: 'status' }, t('config.readOnly'))
+            : null,
+          h('div', { key: 'toolCalls', className: 'dsh-mb-config-group', role: 'group', 'aria-label': t('config.group.toolCalls') }, [
+            h('div', { key: 'title', className: 'dsh-mb-config-group-title' }, t('config.group.toolCalls')),
+            row('showCallIds', t('config.showCallIds'), showOptions),
+          ]),
+          h('div', { key: 'modelRequests', className: 'dsh-mb-config-group', role: 'group', 'aria-label': t('config.group.modelRequests') }, [
+            h('div', { key: 'title', className: 'dsh-mb-config-group-title' }, t('config.group.modelRequests')),
+            row('modelIdleSeconds', t('config.modelIdleSeconds'), SETTINGS_CHOICES.modelIdleSeconds.map(seconds => ({
+              value: seconds,
+              label: t('config.seconds', { seconds }),
+            }))),
+          ]),
+          h('div', { key: 'liveOutput', className: 'dsh-mb-config-group', role: 'group', 'aria-label': t('config.group.liveOutput') }, [
+            h('div', { key: 'title', className: 'dsh-mb-config-group-title' }, t('config.group.liveOutput')),
+            row('liveOutput', t('config.liveOutput'), showOptions),
+            row('liveOutputChars', t('config.liveOutputChars'), SETTINGS_CHOICES.liveOutputChars.map(count => ({
+              value: count,
+              label: t('config.chars', { count }),
+            }))),
+          ]),
+          busyKey !== null
+            ? h('p', { key: 'saving', className: 'dsh-mb-config-note', role: 'status' }, t('config.saving'))
+            : null,
+          noticeNode,
+        ]))
+    }
+
     function ActiveCallsDock({ sessionId, t }) {
+      const settingsSnapshot = useSyncExternalStore(settingsStore.subscribe, settingsStore.getSnapshot)
+      const settings = settingsSnapshot.value
       const [calls, setCalls] = useState([])
       const [busyKeys, setBusyKeys] = useState({})
       const [viewKeys, setViewKeys] = useState({})
@@ -883,15 +1198,20 @@ window.__ModuleLoader__.load({
       // job-backed shell calls show output as it arrives. Only open panels are
       // polled; closing or settling removes the timer.
       useEffect(() => {
+        if (settings.liveOutput === 'hide') return undefined
         const expanded = calls.filter(call => viewKeys[callKey(call)] === true)
         if (expanded.length === 0) return undefined
         const timer = setInterval(() => {
           for (const call of expanded) loadDetail(call, false)
         }, DETAIL_REFRESH_MS)
         return () => clearInterval(timer)
-      }, [calls, viewKeys])
+      }, [calls, viewKeys, settings.liveOutput])
 
-      const stalledRequests = requests.filter(request => request.idleMs >= MODEL_IDLE_MS)
+      const modelIdleSeconds = Number(settings.modelIdleSeconds)
+      const modelIdleMs = Number.isFinite(modelIdleSeconds) && modelIdleSeconds > 0 ? modelIdleSeconds * 1000 : MODEL_IDLE_MS
+      const stalledRequests = requests.filter(request => request.idleMs >= modelIdleMs)
+      const showCallIds = settings.showCallIds === 'show'
+      const showLiveOutput = settings.liveOutput === 'show'
 
       const itemNodes = calls.map(call => {
         const key = callKey(call)
@@ -976,10 +1296,12 @@ window.__ModuleLoader__.load({
                     detail.truncated
                       ? h('div', { key: 'truncated', className: 'dsh-mb-detail-note' }, t('detail.truncated'))
                       : null,
-                    h('div', { key: 'output', className: 'dsh-mb-output' }, [
-                      h('div', { key: 'label', className: 'dsh-mb-detail-label' }, t('output.title')),
-                      outputNode,
-                    ]),
+                    showLiveOutput
+                      ? h('div', { key: 'output', className: 'dsh-mb-output' }, [
+                        h('div', { key: 'label', className: 'dsh-mb-detail-label' }, t('output.title')),
+                        outputNode,
+                      ])
+                      : null,
                   ]
                   : h('div', { key: 'empty', className: 'dsh-mb-detail-note' }, t('detail.loading')),
           ])
@@ -1000,7 +1322,9 @@ window.__ModuleLoader__.load({
             call.nested
               ? h('span', { key: 'nested', className: 'dsh-mb-tag' }, t('dock.nested'))
               : null,
-            h('span', { key: 'id', className: 'dsh-mb-id', title: call.callId }, '#' + call.callId),
+            showCallIds
+              ? h('span', { key: 'id', className: 'dsh-mb-id', title: call.callId }, '#' + call.callId)
+              : null,
             h('button', {
               key: 'view',
               type: 'button',
@@ -1139,6 +1463,26 @@ window.__ModuleLoader__.load({
         order: 40,
         locale: NS,
       }, ActiveCallsDock))
+      if (typeof ctx.inject === 'function') {
+        ctx.inject(['configForms'], child => {
+          const configForms = child.configForms
+          if (configForms === undefined || configForms === null
+            || typeof configForms.get !== 'function'
+            || typeof configForms.whileServed !== 'function') return
+          child.effect(
+            () => settingsStore.attach(configForms.get(SETTINGS_NS)),
+            'manual-brake: config forms',
+          )
+          child.effect(
+            () => configForms.whileServed([SETTINGS_NS], () => child.slots.inject('plugins.bundle.config', () => child.slots.register({
+              name: 'plugins.bundle.config',
+              key: 'dsh-manual-brake',
+              locale: NS,
+            }, ConfigPage))),
+            'manual-brake: config page',
+          )
+        })
+      }
     }
 
     return {

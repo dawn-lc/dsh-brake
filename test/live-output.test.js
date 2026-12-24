@@ -91,3 +91,14 @@ test('live output keeps the newest tail and reports truncation/loss', () => {
     { text: 'partial', truncated: true },
   )
 })
+
+test('live output respects an explicit tail limit and falls back for invalid values', () => {
+  const jobs = {
+    list: () => [{ id: 'job-1', kind: 'pwsh', label: record().arguments.command, startedAt: 1000 }],
+    readAt: () => ({ chunks: [{ text: '0123456789ABCDEF', channel: 'stdout' }], next: 16, lossy: false }),
+  }
+  assert.deepEqual(readLiveToolOutput(fakeCtx(jobs), record(), 8), { text: '89ABCDEF', truncated: true })
+  assert.deepEqual(readLiveToolOutput(fakeCtx(jobs), record(), 16), { text: '0123456789ABCDEF', truncated: false })
+  assert.deepEqual(readLiveToolOutput(fakeCtx(jobs), record(), 0), { text: '0123456789ABCDEF', truncated: false })
+  assert.deepEqual(readLiveToolOutput(fakeCtx(jobs), record(), 1.5), { text: '0123456789ABCDEF', truncated: false })
+})

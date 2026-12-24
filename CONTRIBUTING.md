@@ -14,11 +14,15 @@ design.
 - Node.js 24 (matches the DSH Desktop runtime used for verification).
 - DeepSeek Harness `0.3.0-rc.2` or later in the `0.3` line, or
   `0.4.0-alpha.1` or later in the `0.4` line, for manual DSH testing.
-- No runtime or development npm dependencies are required.
+- For development and tests only, install the package's dev dependencies with
+  `npm install` (the Config schema tests use `@deepseek-ai/schemastery`). The
+  plugin still requires no additional npm packages at normal runtime; DSH
+  supplies Schemastery to Host plugins.
 
 ```sh
 git clone https://github.com/dawn-lc/dsh-manual-brake.git
 cd dsh-manual-brake
+npm install
 npm test
 npm pack --dry-run
 ```
