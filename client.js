@@ -7,9 +7,10 @@
  *
  * DSH 0.3.0-rc.2 has no per-tool-call action slot. Rather than reading or
  * positioning against another plugin's DOM, this Client uses only the supported
- * `conversation.input.dock` list slot and its own React tree. Host status is
- * polled over the authenticated Connection Fetch bridge; no DOM is queried,
- * measured or mutated.
+ * `conversation.input.dock` list slot and its own React tree. Host row state
+ * and open-call detail are pushed over long-lived Server-Sent Events responses
+ * on the authenticated Connection Fetch bridge; no DOM is queried, measured
+ * or mutated, and no periodic status/detail request is issued.
  */
 
 window.__ModuleLoader__.load({
@@ -18,15 +19,24 @@ window.__ModuleLoader__.load({
     const React = require('react')
     const h = React.createElement
     const { useEffect, useRef, useState, useSyncExternalStore } = React
+    // DSH's shared UI primitives, resolved from the page's baseline module table.
+    // Their styles travel with the DSH bundles; this plugin only adds scoped
+    // layout CSS for the dock card and the compact settings rows.
+    const {
+      Button, CodeBlock, DisclosureRow, FailureNotice, IconChevronDownOutlineRegular,
+      IconCodeOutlineRegular, IconRefreshOutlineRegular, IconSlidersTwoOutlineRegular,
+      IconStopFillRegular, IconTerminalOutlineRegular, IconWarningOutlineRegular,
+      Input, Menu, Switch, Tag,
+    } = require('@deepseek-ai/dsh-client-ui-primitives/client')
 
     const NS = 'manualBrake'
     const BASE = '/api/local/dsh-brake'
-    const STATUS_URL = BASE + '/status'
     const STOP_URL = BASE + '/stop'
-    const DETAIL_URL = BASE + '/detail'
     const MODEL_RETRY_URL = BASE + '/model-retry'
-    const POLL_MS = 250
-    const DETAIL_REFRESH_MS = 700
+    const EVENTS_URL = BASE + '/events'
+    const DETAIL_EVENTS_URL = BASE + '/detail-events'
+    const RECONNECT_MIN_MS = 1000
+    const RECONNECT_MAX_MS = 15000
     const FEEDBACK_MS = 4200
     const REQUEST_TIMEOUT_MS = 10000
     const MODEL_IDLE_MS = 10000
@@ -43,6 +53,16 @@ window.__ModuleLoader__.load({
       liveOutput: Object.freeze(['show', 'hide']),
       liveOutputChars: Object.freeze(['8192', '16384', '32768', '65536']),
     })
+    const INTENT_OPTIONS = Object.freeze([
+      Object.freeze({ value: 'stop', key: 'options.intent.stop' }),
+      Object.freeze({ value: 'stop-and-retry', key: 'options.intent.stopAndRetry' }),
+      Object.freeze({ value: 'do-not-retry', key: 'options.intent.doNotRetry' }),
+    ])
+
+    function intentKey(intent) {
+      const option = INTENT_OPTIONS.find(candidate => candidate.value === intent)
+      return option === undefined ? 'options.intent.stop' : option.key
+    }
 
     function normalizeSettings(value) {
       const source = value !== null && typeof value === 'object' ? value : {}
@@ -140,6 +160,8 @@ window.__ModuleLoader__.load({
         'detail.loading': 'Loading call input…',
         'detail.failed': 'Could not load this call input (it may have finished).',
         'detail.truncated': '… (truncated)',
+        'code.copy': 'Copy',
+        'code.copied': 'Copied',
         'output.title': 'Live output',
         'output.empty': 'No output yet.',
         'output.unavailable': 'Live output is not available for this tool while it runs; it will appear in the tool result when the call finishes.',
@@ -200,6 +222,8 @@ window.__ModuleLoader__.load({
         'detail.loading': '正在读取调用内容…',
         'detail.failed': '无法读取调用内容（可能已经结束）。',
         'detail.truncated': '…（已截断）',
+        'code.copy': '复制',
+        'code.copied': '已复制',
         'output.title': '运行输出',
         'output.empty': '暂无输出。',
         'output.unavailable': '该工具在运行中不提供实时输出；调用结束后会在工具结果中显示输出。',
@@ -260,6 +284,8 @@ window.__ModuleLoader__.load({
         'detail.loading': '呼び出し内容を読み込み中…',
         'detail.failed': '呼び出し内容を読み込めませんでした（終了した可能性があります）。',
         'detail.truncated': '…（省略）',
+        'code.copy': 'コピー',
+        'code.copied': 'コピーしました',
         'output.title': '実行出力',
         'output.empty': '出力はまだありません。',
         'output.unavailable': 'このツールは実行中にリアルタイム出力を提供しません。呼び出し終了後、ツール結果に出力が表示されます。',
@@ -320,6 +346,8 @@ window.__ModuleLoader__.load({
         'detail.loading': 'Cargando entrada de la llamada…',
         'detail.failed': 'No se pudo cargar la entrada de esta llamada (puede haber terminado).',
         'detail.truncated': '… (truncado)',
+        'code.copy': 'Copiar',
+        'code.copied': 'Copiado',
         'output.title': 'Salida en vivo',
         'output.empty': 'Aún no hay salida.',
         'output.unavailable': 'Esta herramienta no ofrece salida en vivo mientras se ejecuta; aparecerá en el resultado de la herramienta al finalizar.',
@@ -380,6 +408,8 @@ window.__ModuleLoader__.load({
         'detail.loading': "Chargement de l'entrée de l'appel…",
         'detail.failed': "Impossible de charger l'entrée de cet appel (il a peut-être terminé).",
         'detail.truncated': '… (tronqué)',
+        'code.copy': 'Copier',
+        'code.copied': 'Copié',
         'output.title': 'Sortie en direct',
         'output.empty': 'Aucune sortie pour le moment.',
         'output.unavailable': "Cet outil ne fournit pas de sortie en direct pendant son exécution ; elle apparaîtra dans le résultat de l'outil à la fin.",
@@ -440,6 +470,8 @@ window.__ModuleLoader__.load({
         'detail.loading': 'Aufrufeingabe wird geladen…',
         'detail.failed': 'Die Aufrufeingabe konnte nicht geladen werden (der Aufruf ist möglicherweise beendet).',
         'detail.truncated': '… (gekürzt)',
+        'code.copy': 'Kopieren',
+        'code.copied': 'Kopiert',
         'output.title': 'Live-Ausgabe',
         'output.empty': 'Noch keine Ausgabe.',
         'output.unavailable': 'Dieses Tool bietet während der Ausführung keine Live-Ausgabe; sie erscheint nach Abschluss im Tool-Ergebnis.',
@@ -500,6 +532,8 @@ window.__ModuleLoader__.load({
         'detail.loading': 'Загрузка входных данных вызова…',
         'detail.failed': 'Не удалось загрузить входные данные вызова (возможно, он уже завершён).',
         'detail.truncated': '… (обрезано)',
+        'code.copy': 'Копировать',
+        'code.copied': 'Скопировано',
         'output.title': 'Вывод в реальном времени',
         'output.empty': 'Вывода пока нет.',
         'output.unavailable': 'Этот инструмент не предоставляет вывод в реальном времени во время выполнения; он появится в результате инструмента после завершения.',
@@ -560,6 +594,8 @@ window.__ModuleLoader__.load({
         'detail.loading': 'Carregando entrada da chamada…',
         'detail.failed': 'Não foi possível carregar a entrada desta chamada (ela pode ter terminado).',
         'detail.truncated': '… (truncado)',
+        'code.copy': 'Copiar',
+        'code.copied': 'Copiado',
         'output.title': 'Saída ao vivo',
         'output.empty': 'Ainda sem saída.',
         'output.unavailable': 'Esta ferramenta não oferece saída ao vivo durante a execução; ela aparecerá no resultado da ferramenta ao finalizar.',
@@ -596,75 +632,6 @@ window.__ModuleLoader__.load({
       },
     }
 
-    /* ------------------------------------------------------------- styling */
-
-    // A dock card in the composer stack: same width/elevation geometry as the
-    // stock Todo and Queue dock entries, with one compact row per running call.
-    const CSS = [
-      '.dsh-mb-dock{box-sizing:border-box;flex:none;width:calc(100% - var(--dsh-composer-side-clearance) - var(--dsh-composer-side-clearance) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset));max-width:calc(var(--dsh-composer-card-max-width) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset));margin:0 auto;padding:8px 12px;border:0;border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-specific-menu,var(--dsw-alias-bg-layer-1));box-shadow:var(--dsw-elevation-panel);color:var(--dsw-alias-label-primary);font-size:13px;line-height:20px}',
-      '.dsh-mb-head{display:flex;align-items:center;gap:8px;min-width:0}',
-      '.dsh-mb-head-icon{display:inline-flex;flex:none;align-items:center;justify-content:center;width:16px;height:16px;color:var(--dsw-alias-state-error-primary)}',
-      '.dsh-mb-title{flex:none;font-weight:500;line-height:22px;color:var(--dsw-alias-label-primary)}',
-      '.dsh-mb-count{flex:none;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}',
-      '.dsh-mb-items{display:flex;flex-direction:column;align-items:stretch;gap:6px;margin-top:6px;min-width:0}',
-      '.dsh-mb-entry{display:flex;flex-direction:column;min-width:0}',
-      '.dsh-mb-item{box-sizing:border-box;display:flex;align-items:center;gap:8px;width:100%;min-width:0;padding:3px 4px 3px 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-1);font-size:12px;line-height:18px}',
-      '.dsh-mb-tool{flex:none;font-weight:600;white-space:nowrap;color:var(--dsw-alias-label-primary)}',
-      '.dsh-mb-summary{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary)}',
-      '.dsh-mb-tag{flex:none;padding:0 5px;border-radius:5px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);font-size:11px;line-height:17px;white-space:nowrap}',
-      '.dsh-mb-id{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-family:ui-monospace,monospace;font-size:11px;line-height:17px}',
-      '.dsh-mb-stop{box-sizing:border-box;display:inline-flex;align-items:center;gap:4px;flex:none;height:24px;margin:0;padding:0 8px 0 6px;border:1px solid var(--dsw-alias-state-error-primary);border-radius:6px;background:transparent;color:var(--dsw-alias-state-error-primary);font:inherit;font-size:12px;font-weight:500;line-height:16px;white-space:nowrap;cursor:pointer;transition:background-color .12s,opacity .12s}',
-      '.dsh-mb-stop:hover:not(:disabled){background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 12%,transparent)}',
-      '.dsh-mb-stop:active:not(:disabled){background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 20%,transparent)}',
-      '.dsh-mb-stop:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}',
-      '.dsh-mb-stop:disabled{cursor:default;opacity:.68;color:var(--dsw-alias-label-secondary);border-color:var(--dsw-alias-border-l2)}',
-      '.dsh-mb-stop-icon{display:block;flex:none}',
-      '.dsh-mb-view{box-sizing:border-box;display:inline-flex;align-items:center;gap:4px;flex:none;height:24px;margin:0;padding:0 8px 0 6px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;font-weight:500;line-height:16px;white-space:nowrap;cursor:pointer;transition:background-color .12s,color .12s}',
-      '.dsh-mb-view:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}',
-      '.dsh-mb-view[aria-expanded="true"]{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}',
-      '.dsh-mb-view:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}',
-      '.dsh-mb-view-icon{display:block;flex:none}',
-      '.dsh-mb-detail{box-sizing:border-box;margin-top:4px;padding:8px 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-2)}',
-      '.dsh-mb-detail-label{margin-bottom:4px;color:var(--dsw-alias-label-secondary);font-size:11px;line-height:16px}',
-      '.dsh-mb-code{margin:0;padding:0;max-height:220px;overflow:auto;color:var(--dsw-alias-label-primary);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:18px;white-space:pre-wrap;overflow-wrap:anywhere}',
-      '.dsh-mb-output{margin-top:8px;padding-top:6px;border-top:1px solid var(--dsw-alias-border-l1)}',
-      '.dsh-mb-output .dsh-mb-code{max-height:180px}',
-      '.dsh-mb-options{display:flex;flex-direction:column;gap:6px}',
-      '.dsh-mb-option-field{display:flex;flex-direction:column;gap:3px;color:var(--dsw-alias-label-secondary);font-size:11px;line-height:16px}',
-      '.dsh-mb-select,.dsh-mb-note-input{box-sizing:border-box;width:100%;min-width:0;margin:0;padding:4px 6px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:18px}',
-      '.dsh-mb-select:focus-visible,.dsh-mb-note-input:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}',
-      '.dsh-mb-select:disabled,.dsh-mb-note-input:disabled{opacity:.6;cursor:default}',
-      '.dsh-mb-detail-note{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}',
-      '.dsh-mb-detail-error{color:var(--dsw-alias-state-error-primary);font-size:12px;line-height:18px}',
-      '.dsh-mb-feedback{margin-top:6px;color:var(--dsw-alias-state-error-primary);font-size:12px;line-height:18px;overflow-wrap:anywhere}',
-      '.dsh-mb-feedback-ok{color:var(--dsw-alias-label-secondary)}',
-      '.dsh-mb-empty{padding:3px 4px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}',
-      '@media (prefers-reduced-motion:reduce){.dsh-mb-stop,.dsh-mb-view{transition:none}}',
-    ].join('')
-
-    const CONFIG_CSS = [
-      '.dsh-mb-config{box-sizing:border-box;width:100%;max-width:960px;padding:4px 0;color:var(--dsw-alias-label-primary)}',
-      '.dsh-mb-config-group+.dsh-mb-config-group{margin-top:18px;padding-top:18px;border-top:1px solid var(--dsw-alias-border-l2)}',
-      '.dsh-mb-config-group-title{margin:0;color:inherit;font-size:16px;font-weight:600;line-height:24px;letter-spacing:.01em}',
-      '.dsh-mb-config-row{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:10px 0}',
-      '.dsh-mb-config-label{min-width:0;font-size:14px;font-weight:400;line-height:22px;color:var(--dsw-alias-label-primary)}',
-      '.dsh-mb-config-select{box-sizing:border-box;flex:none;min-width:140px;max-width:55%;height:32px;margin:0;padding:0 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md,10px);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;line-height:30px;cursor:pointer;outline:none}',
-      '.dsh-mb-config-select:focus{border-color:var(--dsw-alias-brand-primary)}',
-      '.dsh-mb-config-select:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}',
-      '.dsh-mb-config-select:disabled{cursor:default;opacity:.5}',
-      '.dsh-mb-config-switch{position:relative;box-sizing:border-box;flex:none;width:36px;height:20px;margin:0;padding:0;border:none;border-radius:10px;background:var(--dsw-alias-border-l2);cursor:pointer;transition:background-color 140ms ease}',
-      '.dsh-mb-config-switch::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.18);transition:transform 140ms ease}',
-      '.dsh-mb-config-switch[aria-checked="true"]{background:var(--dsw-alias-state-business-primary,var(--dsw-alias-brand-primary))}',
-      '.dsh-mb-config-switch[aria-checked="true"]::after{transform:translateX(16px)}',
-      '.dsh-mb-config-switch:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,var(--dsw-alias-brand-primary));outline-offset:2px}',
-      '.dsh-mb-config-switch:disabled{opacity:.45;cursor:default}',
-      '.dsh-mb-config-note{margin:0 0 6px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px;overflow-wrap:anywhere}',
-      '.dsh-mb-config-footer{margin-top:14px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary)}',
-      '.dsh-mb-config-footer.is-error{color:var(--dsw-alias-state-error-primary)}',
-      '@media (max-width:520px){.dsh-mb-config-row{gap:14px}.dsh-mb-config-select{max-width:52%}}',
-      '@media (prefers-reduced-motion:reduce){.dsh-mb-config-switch,.dsh-mb-config-switch::after{transition:none}}',
-    ].join('')
-
     /* --------------------------------------------------------------- wire */
 
     async function readJson(response) {
@@ -678,19 +645,148 @@ window.__ModuleLoader__.load({
       return data
     }
 
-    async function getActiveStatus(signal) {
-      const response = await fetch(STATUS_URL, {
+    const SSE_BOUNDARY = /\r?\n\r?\n/
+
+    function parseSseBlock(block) {
+      let event = 'message'
+      const data = []
+      for (const line of block.split(/\r?\n/)) {
+        if (line === '' || line.startsWith(':')) continue
+        const colon = line.indexOf(':')
+        const field = colon === -1 ? line : line.slice(0, colon)
+        let value = colon === -1 ? '' : line.slice(colon + 1)
+        if (value.startsWith(' ')) value = value.slice(1)
+        if (field === 'event') event = value
+        else if (field === 'data') data.push(value)
+      }
+      if (data.length === 0) return null
+      try {
+        return { event, data: JSON.parse(data.join('\n')) }
+      } catch {
+        return null
+      }
+    }
+
+    // Consume one long-lived SSE response. Returning true from onEvent stops
+    // reading early (used by terminal details); an abort rejects reader.read().
+    async function readEventStream(response, signal, onEvent) {
+      if (response.body === null || typeof response.body?.getReader !== 'function') {
+        throw new Error('Invalid event stream')
+      }
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      try {
+        while (true) {
+          const { done, value } = await reader.read()
+          if (signal.aborted) return false
+          if (done) break
+          buffer += decoder.decode(value, { stream: true })
+          let match
+          while ((match = SSE_BOUNDARY.exec(buffer)) !== null) {
+            const block = buffer.slice(0, match.index)
+            buffer = buffer.slice(match.index + match[0].length)
+            const parsed = parseSseBlock(block)
+            if (parsed !== null && onEvent(parsed.event, parsed.data) === true) return true
+          }
+        }
+        buffer += decoder.decode()
+        if (buffer.trim() !== '') {
+          const parsed = parseSseBlock(buffer)
+          if (parsed !== null && onEvent(parsed.event, parsed.data) === true) return true
+        }
+        return false
+      } finally {
+        try { reader.releaseLock() } catch {}
+      }
+    }
+
+    function isEventStream(response) {
+      const type = typeof response.headers?.get === 'function' ? response.headers.get('content-type') : ''
+      return typeof type === 'string' && type.toLowerCase().includes('text/event-stream')
+    }
+
+    // The Host pushes a fresh full row snapshot on every committed change and
+    // once more on reconnect. There is no periodic request here.
+    async function streamRowEvents(sessionId, signal, onSnapshot) {
+      const response = await fetch(EVENTS_URL + '?sessionId=' + encodeURIComponent(sessionId), {
         method: 'GET',
         credentials: 'include',
         cache: 'no-store',
+        headers: { accept: 'text/event-stream' },
         signal,
       })
-      const data = await readJson(response)
-      if (data.ok !== true || !Array.isArray(data.calls)) throw new Error('Invalid status response')
-      return {
-        calls: data.calls,
-        requests: Array.isArray(data.requests) ? data.requests : [],
+      if (!isEventStream(response) || !response.ok) throw new Error('HTTP ' + response.status)
+      await readEventStream(response, signal, (event, data) => {
+        if (event !== 'state' || data === null || typeof data !== 'object' || data.ok !== true) return false
+        onSnapshot(data)
+        return false
+      })
+    }
+
+    // One open panel owns one detail stream. The Host sends the current code
+    // and output immediately and then a coalesced snapshot only when the Job's
+    // output ring advances, followed by a terminal gone event.
+    async function streamDetailEvents(call, signal, onEvent) {
+      const url = DETAIL_EVENTS_URL
+        + '?sessionId=' + encodeURIComponent(call.sessionId)
+        + '&callId=' + encodeURIComponent(call.callId)
+      const response = await fetch(url, {
+        method: 'GET',
+        credentials: 'include',
+        cache: 'no-store',
+        headers: { accept: 'text/event-stream' },
+        signal,
+      })
+      if (isEventStream(response) && response.ok) {
+        let terminal = false
+        await readEventStream(response, signal, (event, data) => {
+          if (event === 'detail' && data !== null && typeof data === 'object' && data.ok === true) {
+            onEvent({ type: 'detail', detail: data })
+            return false
+          }
+          if (event === 'gone') {
+            terminal = true
+            onEvent({ type: 'gone', detail: data })
+            return true
+          }
+          return false
+        })
+        if (terminal) return { terminal: true }
+        if (signal.aborted) return { aborted: true }
+        throw new Error('Detail stream ended')
       }
+      let data = null
+      try { data = await response.json() } catch { data = null }
+      if (data !== null && typeof data === 'object' && data.ok === false
+        && (data.error === 'not_running' || data.error === 'invalid_request')) {
+        onEvent({ type: 'gone', detail: data })
+        return { terminal: true }
+      }
+      throw new Error('HTTP ' + response.status)
+    }
+
+    function reconnectDelay(attempt) {
+      return Math.min(RECONNECT_MAX_MS, RECONNECT_MIN_MS * 2 ** Math.min(attempt, 4))
+    }
+
+    // Abortable one-shot retry delay. This runs only after a push stream is
+    // lost; it is connection recovery, not a recurring status request.
+    function waitForRetry(delay, signal) {
+      return new Promise((resolve) => {
+        if (signal.aborted) {
+          resolve()
+          return
+        }
+        let timer = null
+        const done = () => {
+          if (timer !== null) clearTimeout(timer)
+          signal.removeEventListener('abort', done)
+          resolve()
+        }
+        timer = setTimeout(done, delay)
+        signal.addEventListener('abort', done, { once: true })
+      })
     }
 
     async function stopToolCall(sessionId, callId, options, signal) {
@@ -709,18 +805,6 @@ window.__ModuleLoader__.load({
         cache: 'no-store',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
-        signal,
-      })
-      return readJson(response)
-    }
-
-    async function getCallDetail(sessionId, callId, signal) {
-      const response = await fetch(DETAIL_URL, {
-        method: 'POST',
-        credentials: 'include',
-        cache: 'no-store',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ sessionId, callId }),
         signal,
       })
       return readJson(response)
@@ -791,81 +875,98 @@ window.__ModuleLoader__.load({
 
     /* ----------------------------------------------------------- component */
 
-    function StopIcon() {
-      return h('svg', {
-        className: 'dsh-mb-stop-icon',
-        width: 11,
-        height: 11,
-        viewBox: '0 0 12 12',
-        'aria-hidden': 'true',
-        focusable: 'false',
-      }, h('rect', { x: 1, y: 1, width: 10, height: 10, rx: 2.25, fill: 'currentColor' }))
-    }
+    const SELECT_FIELDS = [
+      {
+        key: 'modelIdleSeconds',
+        choices: SETTINGS_CHOICES.modelIdleSeconds,
+        optionLabel: (t, choice) => t('config.seconds', { seconds: choice }),
+      },
+      {
+        key: 'liveOutputChars',
+        choices: SETTINGS_CHOICES.liveOutputChars,
+        optionLabel: (t, choice) => t('config.chars', { count: choice }),
+      },
+    ]
 
-    function CodeIcon() {
-      return h('svg', {
-        className: 'dsh-mb-view-icon',
-        width: 13,
-        height: 13,
-        viewBox: '0 0 16 16',
-        fill: 'none',
-        'aria-hidden': 'true',
-        focusable: 'false',
-      }, [
-        h('path', {
-          key: 'left',
-          d: 'M5.25 4.25 1.5 8l3.75 3.75',
-          stroke: 'currentColor',
-          strokeWidth: 1.5,
-          strokeLinecap: 'round',
-          strokeLinejoin: 'round',
-        }),
-        h('path', {
-          key: 'right',
-          d: 'M10.75 4.25 14.5 8l-3.75 3.75',
-          stroke: 'currentColor',
-          strokeWidth: 1.5,
-          strokeLinecap: 'round',
-          strokeLinejoin: 'round',
-        }),
-      ])
-    }
+    // Scoped layout CSS for the containers and rows DSH primitives do not
+    // provide: the dock card geometry (same width, centering, radius, surface
+    // and elevation as the original plugin and the stock dock cards), the
+    // options/detail wrappers, and the settings card's compact grouped
+    // two-column rows with a token-styled dropdown trigger. Controls, icons,
+    // code blocks, and feedback stay DSH primitives; every color and theme
+    // value below comes from DSH tokens.
+    const DOCK_CSS = [
+      '.dsh-mb-dock{box-sizing:border-box;flex:none;width:calc(100% - var(--dsh-composer-side-clearance) - var(--dsh-composer-side-clearance) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset));max-width:calc(var(--dsh-composer-card-max-width) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset));margin:0 auto;padding:8px 12px;border:0;border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-specific-menu,var(--dsw-alias-bg-layer-1));box-shadow:var(--dsw-elevation-panel);color:var(--dsw-alias-label-primary);font-size:13px;line-height:20px}',
+      '.dsh-mb-head{display:flex;align-items:center;gap:8px;min-width:0}',
+      '.dsh-mb-head-icon{display:inline-flex;flex:none;align-items:center;justify-content:center;width:16px;height:16px;color:var(--dsw-alias-state-error-primary)}',
+      '.dsh-mb-title{flex:none;font-weight:500;line-height:22px;color:var(--dsw-alias-label-primary)}',
+      '.dsh-mb-count{flex:none;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}',
+      '.dsh-mb-items{display:flex;flex-direction:column;align-items:stretch;gap:6px;margin-top:6px;min-width:0}',
+      '.dsh-mb-entry{display:flex;flex-direction:column;min-width:0}',
+      '.dsh-mb-row{box-sizing:border-box;width:100%;min-width:0;padding:3px 4px 3px 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-1);font-size:12px;line-height:18px}',
+      '.dsh-mb-row .dsh-mb-row-content{flex:1 1 auto;min-width:0;width:auto}',
+      '.dsh-mb-row [data-disclosure-header][data-has-accessory] > [data-disclosure-row]{flex:1 1 auto;min-width:0}',
+      '.dsh-mb-row .dsh-mb-row-layout{flex:1 1 auto;min-width:0;gap:6px}',
+      '.dsh-mb-row .dsh-mb-row-action{flex:none;white-space:nowrap}',
+      '.dsh-mb-row .dsh-mb-tool{flex:none;font-size:12px;font-weight:600;line-height:18px;white-space:nowrap;color:var(--dsw-alias-label-primary)}',
+      '.dsh-mb-summary{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}',
+      '.dsh-mb-row-tag{flex:none}',
+      '.dsh-mb-id{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-family:ui-monospace,monospace;font-size:11px;line-height:17px}',
+      '.dsh-mb-empty{padding:3px 4px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}',
+      '.dsh-mb-feedback{margin-top:6px;font-size:12px;line-height:18px;overflow-wrap:anywhere}',
+      '.dsh-mb-detail{box-sizing:border-box;margin-top:4px;padding:8px 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-2)}',
+      '.dsh-mb-options{display:flex;flex-direction:column;gap:6px}',
+      '.dsh-mb-detail-label{margin:0 0 4px;color:var(--dsw-alias-label-secondary);font-size:11px;line-height:16px}',
+      '.dsh-mb-option-label{color:var(--dsw-alias-label-secondary);font-size:11px;line-height:16px}',
+      '.dsh-mb-detail-note{margin:0;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}',
+      '.dsh-mb-output{margin-top:8px;padding-top:6px;border-top:1px solid var(--dsw-alias-border-l1)}',
+      '.dsh-mb-options .dsh-mb-intent-control{width:100%;justify-content:space-between}',
+    ].join('')
 
-    function OptionsIcon() {
-      return h('svg', {
-        className: 'dsh-mb-view-icon',
-        width: 13,
-        height: 13,
-        viewBox: '0 0 16 16',
-        fill: 'none',
-        'aria-hidden': 'true',
-        focusable: 'false',
-      }, [
-        h('path', {
-          key: 'line-one',
-          d: 'M2 4h3.2M8.2 4H14M2 8h6.2M11.2 8H14M2 12h1.2M6.2 12H14',
-          stroke: 'currentColor',
-          strokeWidth: 1.5,
-          strokeLinecap: 'round',
-        }),
-        h('circle', { key: 'knob-one', cx: 6.7, cy: 4, r: 1.5, stroke: 'currentColor', strokeWidth: 1.5 }),
-        h('circle', { key: 'knob-two', cx: 9.7, cy: 8, r: 1.5, stroke: 'currentColor', strokeWidth: 1.5 }),
-        h('circle', { key: 'knob-three', cx: 4.7, cy: 12, r: 1.5, stroke: 'currentColor', strokeWidth: 1.5 }),
-      ])
-    }
+    const CONFIG_CSS = [
+      '.dsh-mb-config{box-sizing:border-box;width:100%;max-width:960px;padding:4px 0;color:var(--dsw-alias-label-primary)}',
+      '.dsh-mb-config-group{display:flex;flex-direction:column;gap:10px}',
+      '.dsh-mb-config-group+.dsh-mb-config-group{margin-top:18px;padding-top:18px;border-top:1px solid var(--dsw-alias-border-l2)}',
+      '.dsh-mb-config-group-title{margin:0;color:inherit;font-size:16px;font-weight:600;line-height:24px;letter-spacing:.01em}',
+      '.dsh-mb-config-row{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:10px 0}',
+      '.dsh-mb-config-label{min-width:0;font-size:14px;font-weight:400;line-height:22px;color:var(--dsw-alias-label-primary)}',
+      '.dsh-mb-config-note{margin:0 0 6px;color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px;overflow-wrap:anywhere}',
+      '.dsh-mb-config-footer{margin-top:14px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary)}',
+      '.dsh-mb-config-footer.is-error{color:var(--dsw-alias-state-error-primary)}',
+      '.dsh-mb-config-menu{flex:none;min-width:140px;max-width:55%}',
+      '.dsh-mb-config-trigger{box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;height:32px;margin:0;padding:0 8px 0 10px;border:0.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-md,10px);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;line-height:22px;cursor:pointer}',
+      '.dsh-mb-config-trigger:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}',
+      '.dsh-mb-config-trigger:disabled{cursor:default;opacity:.5}',
+      '.dsh-mb-config-trigger-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.dsh-mb-config-chevron{flex:none;color:var(--dsw-alias-label-secondary)}',
+      '@media (max-width:520px){.dsh-mb-config-row{gap:14px}}',
+    ].join('')
 
+    /**
+     * Bundle configuration card: the compact grouped two-column rows of the
+     * original plugin. Switches are DSH Switch primitives, the bounded choices
+     * are DSH Menu dropdowns (portal, keyboard, and focus handled by the
+     * primitive) behind a token-styled trigger, and every change saves
+     * immediately through DSH's configForms store.
+     */
     function ConfigPage({ t }) {
       const snapshot = useSyncExternalStore(settingsStore.subscribe, settingsStore.getSnapshot)
       const [busyKey, setBusyKey] = useState(null)
       const [notice, setNotice] = useState(null)
-      if (snapshot.status === 'unavailable') return null
+      const [openSelectKey, setOpenSelectKey] = useState(null)
       const ready = snapshot.status === 'ready'
       const editable = ready && snapshot.writable === true
       const value = snapshot.value
+      useEffect(() => {
+        if (openSelectKey === null) return
+        if (!editable || (openSelectKey === 'liveOutputChars' && value.liveOutput === 'hide')) setOpenSelectKey(null)
+      }, [openSelectKey, editable, value.liveOutput])
+      if (snapshot.status === 'unavailable') return null
       const save = (key, next) => {
         if (!editable || busyKey !== null || value[key] === next) return
         setBusyKey(key)
         setNotice(null)
+        setOpenSelectKey(null)
         return settingsStore.set(key, next).then((ok) => {
           setBusyKey(current => current === key ? null : current)
           setNotice(ok ? { tone: 'ok', text: t('config.saved') } : { tone: 'error', text: t('config.saveFailed') })
@@ -874,44 +975,63 @@ window.__ModuleLoader__.load({
           setNotice({ tone: 'error', text: t('config.saveFailed') })
         })
       }
-      const selectRow = (key, label, options) => {
-        const disabled = !editable || busyKey !== null || (key === 'liveOutputChars' && value.liveOutput === 'hide')
-        return h('div', { key, className: 'dsh-mb-config-row' }, [
-          h('span', { key: 'label', id: 'dsh-mb-setting-' + key + '-label', className: 'dsh-mb-config-label' }, label),
-          h('select', {
-            key: 'select',
-            className: 'dsh-mb-config-select',
-            value: value[key],
-            disabled,
-            'data-manual-brake-setting': key,
-            'aria-labelledby': 'dsh-mb-setting-' + key + '-label',
-            onChange: event => save(key, event.target.value),
-          }, options.map(option => h('option', { key: option.value, value: option.value }, option.label))),
-        ])
-      }
-      // Binary show/hide preferences use the same pill switch as the other
-      // user plugins. Their persisted values stay the schema's string enums.
       const switchRow = (key, label) => {
         const checked = value[key] === 'show'
         const disabled = !editable || busyKey !== null
-        return h('div', { key, className: 'dsh-mb-config-row' }, [
+        return h('div', { key, className: 'dsh-mb-config-row', 'data-manual-brake-setting': key }, [
           h('span', { key: 'label', id: 'dsh-mb-setting-' + key + '-label', className: 'dsh-mb-config-label' }, label),
-          h('button', {
+          h(Switch, {
             key: 'switch',
-            type: 'button',
-            role: 'switch',
-            className: 'dsh-mb-config-switch',
-            'aria-checked': checked,
-            'aria-labelledby': 'dsh-mb-setting-' + key + '-label',
-            'data-manual-brake-setting': key,
-            style: { background: checked ? 'var(--dsw-alias-state-business-primary,var(--dsw-alias-brand-primary))' : 'var(--dsw-alias-border-l2)' },
+            checked,
+            label,
             disabled,
-            onClick: () => { void save(key, checked ? 'hide' : 'show') },
+            onChange: (next) => { void save(key, next ? 'show' : 'hide') },
+          }),
+        ])
+      }
+      const selectRow = (field, label) => {
+        const key = field.key
+        const current = field.choices.includes(value[key]) ? value[key] : field.choices[0]
+        const disabled = !editable || busyKey !== null || (key === 'liveOutputChars' && value.liveOutput === 'hide')
+        const open = openSelectKey === key && !disabled
+        const labelId = 'dsh-mb-setting-' + key + '-label'
+        const valueId = 'dsh-mb-setting-' + key + '-value'
+        const trigger = h('button', {
+          key: 'trigger',
+          id: 'dsh-mb-setting-' + key,
+          type: 'button',
+          className: 'dsh-mb-config-trigger',
+          disabled,
+          'aria-haspopup': 'menu',
+          'aria-expanded': open,
+          'aria-labelledby': labelId + ' ' + valueId,
+          onClick: () => setOpenSelectKey(currentKey => currentKey === key ? null : key),
+        }, [
+          h('span', { key: 'value', id: valueId, className: 'dsh-mb-config-trigger-label' }, field.optionLabel(t, current)),
+          h(IconChevronDownOutlineRegular, { key: 'chevron', size: 12, className: 'dsh-mb-config-chevron' }),
+        ])
+        return h('div', { key, className: 'dsh-mb-config-row', 'data-manual-brake-setting': key }, [
+          h('span', { key: 'label', id: labelId, className: 'dsh-mb-config-label' }, label),
+          h(Menu, {
+            key: 'menu',
+            className: 'dsh-mb-config-menu',
+            open,
+            onClose: () => setOpenSelectKey(currentKey => currentKey === key ? null : currentKey),
+            onSelect: (id) => {
+              setOpenSelectKey(null)
+              if (field.choices.includes(id)) void save(key, id)
+            },
+            selectedId: current,
+            items: field.choices.map(choice => ({ id: choice, label: field.optionLabel(t, choice) })),
+            portal: true,
+            autoFocus: true,
+            minWidthFromAnchor: true,
+            anchor: trigger,
           }),
         ])
       }
       const failed = notice !== null && notice.tone === 'error'
-      return h(React.Fragment, null,
+      return h(React.Fragment, null, [
         h('style', { key: 'style' }, CONFIG_CSS),
         h('div', { key: 'config', className: 'dsh-mb-config', 'data-manual-brake-config': '' }, [
           !ready
@@ -926,18 +1046,12 @@ window.__ModuleLoader__.load({
           ]),
           h('div', { key: 'modelRequests', className: 'dsh-mb-config-group', role: 'group', 'aria-label': t('config.group.modelRequests') }, [
             h('h3', { key: 'title', className: 'dsh-mb-config-group-title' }, t('config.group.modelRequests')),
-            selectRow('modelIdleSeconds', t('config.modelIdleSeconds'), SETTINGS_CHOICES.modelIdleSeconds.map(seconds => ({
-              value: seconds,
-              label: t('config.seconds', { seconds }),
-            }))),
+            selectRow(SELECT_FIELDS[0], t('config.modelIdleSeconds')),
           ]),
           h('div', { key: 'liveOutput', className: 'dsh-mb-config-group', role: 'group', 'aria-label': t('config.group.liveOutput') }, [
             h('h3', { key: 'title', className: 'dsh-mb-config-group-title' }, t('config.group.liveOutput')),
             switchRow('liveOutput', t('config.liveOutput')),
-            selectRow('liveOutputChars', t('config.liveOutputChars'), SETTINGS_CHOICES.liveOutputChars.map(count => ({
-              value: count,
-              label: t('config.chars', { count }),
-            }))),
+            selectRow(SELECT_FIELDS[1], t('config.liveOutputChars')),
           ]),
           ready
             ? h('div', {
@@ -947,7 +1061,8 @@ window.__ModuleLoader__.load({
               'data-manual-brake-config-notice': failed ? 'error' : notice !== null ? 'ok' : undefined,
             }, busyKey !== null ? t('config.saving') : notice !== null ? notice.text : t('config.intro'))
             : null,
-        ]))
+        ]),
+      ])
     }
 
     function ActiveCallsDock({ sessionId, t }) {
@@ -958,6 +1073,7 @@ window.__ModuleLoader__.load({
       const [viewKeys, setViewKeys] = useState({})
       const [optionKeys, setOptionKeys] = useState({})
       const [stopOptions, setStopOptions] = useState({})
+      const [intentMenuKey, setIntentMenuKey] = useState(null)
       const [details, setDetails] = useState({})
       const [detailLoading, setDetailLoading] = useState({})
       const [detailErrors, setDetailErrors] = useState({})
@@ -965,12 +1081,13 @@ window.__ModuleLoader__.load({
       const [feedbackTone, setFeedbackTone] = useState('error')
       const [requests, setRequests] = useState([])
       const [modelBusyId, setModelBusyId] = useState(null)
+      const [clockTick, setClockTick] = useState(0)
       const mountedRef = useRef(true)
       const busyRef = useRef(new Set())
       const stopControllersRef = useRef(new Set())
       const modelControllersRef = useRef(new Set())
       const modelBusyRef = useRef(null)
-      const detailPendingRef = useRef(new Set())
+      const detailStreamsRef = useRef(new Map())
       const detailControllersRef = useRef(new Set())
       const feedbackTimerRef = useRef(null)
 
@@ -998,53 +1115,61 @@ window.__ModuleLoader__.load({
         }
       }, [])
 
-      // Poll only the Host's authoritative registry for this Session. A failed
-      // poll keeps the last confirmed list; the next poll repairs it. No DOM
-      // state is read here: only the authenticated status route and timers.
+      // Rows come only from the Host's pushed snapshots for this Session. The
+      // stream is re-opened when the browser reports the connection returned;
+      // while it is down the last confirmed rows stay visible.
       useEffect(() => {
+        if (typeof sessionId !== 'string' || sessionId === '') {
+          setCalls([])
+          setRequests([])
+          return undefined
+        }
         let disposed = false
-        let pollRunning = false
-        let pollAbort = null
+        let attempt = 0
         let lastCalls = '[]'
-        let lastRequests = '[]'
-        const ownerSessionId = typeof sessionId === 'string' ? sessionId : ''
-        const applyCalls = (next) => {
-          const serialized = JSON.stringify(next)
-          if (serialized === lastCalls) return
-          lastCalls = serialized
-          setCalls(next)
-        }
-        const applyRequests = (next) => {
-          const serialized = JSON.stringify(next)
-          if (serialized === lastRequests) return
-          lastRequests = serialized
-          setRequests(next)
-        }
-        const refresh = async () => {
-          if (disposed || pollRunning) return
-          pollRunning = true
-          const controller = new AbortController()
-          pollAbort = controller
-          try {
-            const raw = await getActiveStatus(controller.signal)
-            if (disposed) return
-            const own = normalizeCalls(raw.calls).filter(call => call.sessionId === ownerSessionId)
-            applyCalls(own)
-            const ownRequests = normalizeRequests(raw.requests).filter(request => request.sessionId === ownerSessionId)
-            applyRequests(ownRequests)
-          } catch (error) {
-            // Transient status failure: keep the confirmed controls visible.
-          } finally {
-            if (pollAbort === controller) pollAbort = null
-            pollRunning = false
+        let controller = null
+        const applySnapshot = (raw) => {
+          const own = normalizeCalls(Array.isArray(raw.calls) ? raw.calls : [])
+            .filter(call => call.sessionId === sessionId)
+          const serializedCalls = JSON.stringify(own)
+          if (serializedCalls !== lastCalls) {
+            lastCalls = serializedCalls
+            setCalls(own)
           }
+          const ownRequests = normalizeRequests(Array.isArray(raw.requests) ? raw.requests : [])
+            .filter(request => request.sessionId === sessionId)
+          // Each pushed snapshot carries the Host's idle time for that instant.
+          // Anchoring it to the local clock lets the row threshold and silent
+          // seconds advance without any further request; always re-anchor even
+          // when the numeric fields happen to equal the previous snapshot.
+          const observedAt = Date.now()
+          setRequests(ownRequests.map(request => ({ ...request, observedAt })))
         }
-        const timer = setInterval(refresh, POLL_MS)
-        refresh()
+        const connect = async () => {
+          if (disposed) return
+          const current = new AbortController()
+          controller = current
+          try {
+            await streamRowEvents(sessionId, current.signal, (raw) => {
+              if (disposed || current.signal.aborted) return
+              attempt = 0
+              applySnapshot(raw)
+            })
+          } catch (error) {
+            // Stream failure or abort: fall through to the one-shot retry.
+          }
+          if (disposed || current.signal.aborted) return
+          const delay = reconnectDelay(attempt)
+          attempt += 1
+          await waitForRetry(delay, current.signal)
+          if (!disposed && !current.signal.aborted) void connect()
+        }
+        setCalls([])
+        setRequests([])
+        void connect()
         return () => {
           disposed = true
-          clearInterval(timer)
-          if (pollAbort !== null) pollAbort.abort()
+          if (controller !== null) controller.abort()
         }
       }, [sessionId])
 
@@ -1058,6 +1183,7 @@ window.__ModuleLoader__.load({
 
       const toggleOptions = (call) => {
         const key = callKey(call)
+        setIntentMenuKey(current => current === key ? null : current)
         setOptionKeys(previous => ({ ...previous, [key]: previous[key] !== true }))
       }
 
@@ -1082,6 +1208,7 @@ window.__ModuleLoader__.load({
               if (previous[key] !== true) return previous
               return { ...previous, [key]: false }
             })
+            setIntentMenuKey(current => current === key ? null : current)
             return
           }
           if (result?.error === 'not_running') {
@@ -1149,61 +1276,95 @@ window.__ModuleLoader__.load({
         })
       }
 
-      const loadDetail = (call, initial) => {
+      const clearDetailError = (key) => {
+        setDetailErrors(previous => {
+          if (previous[key] === undefined) return previous
+          const next = { ...previous }
+          delete next[key]
+          return next
+        })
+      }
+
+      const clearDetailLoading = (key) => {
+        setDetailLoading(previous => {
+          if (previous[key] !== true) return previous
+          const next = { ...previous }
+          delete next[key]
+          return next
+        })
+      }
+
+      // Open one pushed detail stream for an expanded call. The stream carries
+      // the current code immediately and then coalesced output snapshots while
+      // the Job writes, so no periodic detail request is needed. A lost stream
+      // is retried with backoff until the panel closes or the call settles.
+      const openDetail = (call, initial, live, chars) => {
         const key = callKey(call)
-        if (detailPendingRef.current.has(key)) return
-        detailPendingRef.current.add(key)
+        const existing = detailStreamsRef.current.get(key)
+        if (existing !== undefined) {
+          if (existing.live === live && existing.chars === chars) return
+          existing.controller.abort()
+          detailStreamsRef.current.delete(key)
+        }
         if (initial) {
           setDetailLoading(previous => ({ ...previous, [key]: true }))
-          setDetailErrors(previous => {
-            if (previous[key] === undefined) return previous
-            const next = { ...previous }
-            delete next[key]
-            return next
-          })
+          clearDetailError(key)
         }
         const controller = new AbortController()
+        const entry = { controller, live, chars }
+        detailStreamsRef.current.set(key, entry)
         detailControllersRef.current.add(controller)
-        const timeoutId = setTimeout(() => {
-          const error = new Error('Call detail request timed out')
-          error.name = 'TimeoutError'
-          controller.abort(error)
-        }, REQUEST_TIMEOUT_MS)
-        getCallDetail(call.sessionId, call.callId, controller.signal).then((result) => {
-          if (!mountedRef.current) return
-          if (result?.ok === true && typeof result.code === 'string') {
-            setDetails(previous => ({
-              ...previous,
-              [key]: {
-                code: result.code,
-                truncated: result.truncated === true,
-                output: normalizeOutput(result.output),
-              },
-            }))
-            setDetailErrors(previous => {
-              if (previous[key] === undefined) return previous
-              const next = { ...previous }
-              delete next[key]
-              return next
-            })
-            return
+        const signal = controller.signal
+        let hasDetail = !initial
+        const run = async () => {
+          let attempt = 0
+          while (!signal.aborted) {
+            try {
+              const outcome = await streamDetailEvents(call, signal, (event) => {
+                if (!mountedRef.current || signal.aborted) return
+                if (event.type === 'detail') {
+                  attempt = 0
+                  hasDetail = true
+                  const detail = event.detail
+                  setDetails(previous => ({
+                    ...previous,
+                    [key]: {
+                      code: typeof detail.code === 'string' ? detail.code : '',
+                      truncated: detail.truncated === true,
+                      output: normalizeOutput(detail.output),
+                    },
+                  }))
+                  clearDetailError(key)
+                  clearDetailLoading(key)
+                  return
+                }
+                if (event.type === 'gone') {
+                  clearDetailLoading(key)
+                  if (!hasDetail) {
+                    setDetailErrors(previous => ({ ...previous, [key]: t('detail.failed') }))
+                  }
+                }
+              })
+              if (signal.aborted) return
+              if (outcome !== null && typeof outcome === 'object' && outcome.terminal === true) return
+            } catch (error) {
+              if (signal.aborted || error?.name === 'AbortError') return
+              if (!hasDetail) {
+                clearDetailLoading(key)
+                setDetailErrors(previous => ({ ...previous, [key]: t('detail.failed') }))
+              }
+            }
+            if (signal.aborted) return
+            const delay = reconnectDelay(attempt)
+            attempt += 1
+            await waitForRetry(delay, signal)
           }
-          if (initial) setDetailErrors(previous => ({ ...previous, [key]: t('detail.failed') }))
-        }, (error) => {
-          if (!mountedRef.current || error?.name === 'AbortError') return
-          if (initial) setDetailErrors(previous => ({ ...previous, [key]: t('detail.failed') }))
-        }).finally(() => {
-          clearTimeout(timeoutId)
-          detailPendingRef.current.delete(key)
+        }
+        void run().finally(() => {
           detailControllersRef.current.delete(controller)
-          if (mountedRef.current) {
-            setDetailLoading(previous => {
-              if (previous[key] !== true) return previous
-              const next = { ...previous }
-              delete next[key]
-              return next
-            })
-          }
+          if (detailStreamsRef.current.get(key) !== entry) return
+          detailStreamsRef.current.delete(key)
+          if (mountedRef.current) clearDetailLoading(key)
         })
       }
 
@@ -1211,28 +1372,72 @@ window.__ModuleLoader__.load({
         const key = callKey(call)
         if (viewKeys[key] === true) {
           setViewKeys(previous => ({ ...previous, [key]: false }))
+          const entry = detailStreamsRef.current.get(key)
+          if (entry !== undefined) {
+            detailStreamsRef.current.delete(key)
+            entry.controller.abort()
+          }
           return
         }
         setViewKeys(previous => ({ ...previous, [key]: true }))
-        loadDetail(call, details[key] === undefined)
+        openDetail(call, details[key] === undefined, settings.liveOutput === 'show', settings.liveOutputChars)
       }
 
-      // While a detail panel is open, refresh its code/output from the Host so
-      // job-backed shell calls show output as it arrives. Only open panels are
-      // polled; closing or settling removes the timer.
+      // Reconcile open detail streams with expanded rows and live preferences.
+      // Collapsing a row, settling a call, hiding live output, or changing the
+      // output limit aborts the old push stream; nothing here polls.
       useEffect(() => {
-        if (settings.liveOutput === 'hide') return undefined
-        const expanded = calls.filter(call => viewKeys[callKey(call)] === true)
-        if (expanded.length === 0) return undefined
-        const timer = setInterval(() => {
-          for (const call of expanded) loadDetail(call, false)
-        }, DETAIL_REFRESH_MS)
-        return () => clearInterval(timer)
-      }, [calls, viewKeys, settings.liveOutput])
+        const live = settings.liveOutput === 'show'
+        const chars = settings.liveOutputChars
+        const expanded = new Set()
+        for (const call of calls) {
+          const key = callKey(call)
+          if (viewKeys[key] !== true) continue
+          expanded.add(key)
+          const current = detailStreamsRef.current.get(key)
+          if (current === undefined) {
+            openDetail(call, details[key] === undefined, live, chars)
+          } else if (current.live !== live || current.chars !== chars) {
+            openDetail(call, false, live, chars)
+          }
+        }
+        for (const [key, entry] of [...detailStreamsRef.current]) {
+          if (expanded.has(key)) continue
+          detailStreamsRef.current.delete(key)
+          entry.controller.abort()
+        }
+      }, [calls, viewKeys, settings.liveOutput, settings.liveOutputChars])
 
       const modelIdleSeconds = Number(settings.modelIdleSeconds)
       const modelIdleMs = Number.isFinite(modelIdleSeconds) && modelIdleSeconds > 0 ? modelIdleSeconds * 1000 : MODEL_IDLE_MS
-      const stalledRequests = requests.filter(request => request.idleMs >= modelIdleMs)
+
+      // One-shot local timer for model rows: wake exactly when the next request
+      // reaches the stall threshold, then once per second while a stalled row
+      // is visible to refresh the silent-seconds label. No network request.
+      useEffect(() => {
+        const at = Date.now()
+        let delay = Infinity
+        for (const request of requests) {
+          const idle = request.idleMs + (typeof request.observedAt === 'number' ? Math.max(0, at - request.observedAt) : 0)
+          if (idle >= modelIdleMs) {
+            const untilNextSecond = 1000 - (idle % 1000)
+            delay = Math.min(delay, untilNextSecond > 0 ? untilNextSecond : 1000)
+          } else {
+            delay = Math.min(delay, modelIdleMs - idle)
+          }
+        }
+        if (!Number.isFinite(delay)) return undefined
+        const timer = setTimeout(() => {
+          if (mountedRef.current) setClockTick(value => value + 1)
+        }, Math.max(20, delay))
+        return () => clearTimeout(timer)
+      }, [requests, modelIdleMs, clockTick])
+
+      const nowMs = Date.now()
+      const idleMsOf = (request) => request.idleMs + (
+        typeof request.observedAt === 'number' ? Math.max(0, nowMs - request.observedAt) : 0
+      )
+      const stalledRequests = requests.filter(request => idleMsOf(request) >= modelIdleMs)
       const showCallIds = settings.showCallIds === 'show'
       const showLiveOutput = settings.liveOutput === 'show'
 
@@ -1258,16 +1463,43 @@ window.__ModuleLoader__.load({
 
         const output = detail?.output ?? { available: false, text: '', truncated: false }
         const outputNode = !output.available
-          ? h('div', { key: 'unavailable', className: 'dsh-mb-detail-note' }, t('output.unavailable'))
+          ? h('p', { key: 'unavailable', className: 'dsh-mb-detail-note' }, t('output.unavailable'))
           : output.text === ''
-            ? h('div', { key: 'empty', className: 'dsh-mb-detail-note' }, t('output.empty'))
+            ? h('p', { key: 'empty', className: 'dsh-mb-detail-note' }, t('output.empty'))
             : [
-              h('pre', { key: 'text', className: 'dsh-mb-code', tabIndex: 0 }, output.text),
+              h(CodeBlock, {
+                key: 'text',
+                code: output.text,
+                copyLabel: t('code.copy'),
+                copiedLabel: t('code.copied'),
+              }),
               output.truncated
-                ? h('div', { key: 'truncated', className: 'dsh-mb-detail-note' }, t('detail.truncated'))
+                ? h('p', { key: 'truncated', className: 'dsh-mb-detail-note' }, t('detail.truncated'))
                 : null,
             ]
 
+        const intent = INTENT_OPTIONS.some(option => option.value === stopChoice.intent) ? stopChoice.intent : 'stop'
+        const intentLabelId = 'manual-brake-intent-label-' + call.callId
+        const intentValueId = 'manual-brake-intent-value-' + call.callId
+        const intentId = 'manual-brake-intent-' + call.callId
+        const noteId = 'manual-brake-note-' + call.callId
+        const menuOpen = intentMenuKey === key && !stopping
+        const intentTrigger = h(Button, {
+          key: 'intent-trigger',
+          id: intentId,
+          className: 'dsh-mb-intent-control',
+          variant: 'outline',
+          size: 'sm',
+          disabled: stopping,
+          'aria-haspopup': 'menu',
+          'aria-expanded': menuOpen,
+          'aria-labelledby': intentLabelId + ' ' + intentValueId,
+          'data-manual-brake-intent': intent,
+          onClick: () => { setIntentMenuKey(current => current === key ? null : key) },
+        }, [
+          h('span', { key: 'value', id: intentValueId }, t(intentKey(intent))),
+          h(IconChevronDownOutlineRegular, { key: 'chevron', size: 12 }),
+        ])
         const stopOptionsNode = !optionsOpen
           ? null
           : h('div', {
@@ -1275,118 +1507,144 @@ window.__ModuleLoader__.load({
             className: 'dsh-mb-detail dsh-mb-options',
             'data-manual-brake-stop-options': '',
           }, [
-            h('label', { key: 'intent', className: 'dsh-mb-option-field' }, [
-              h('span', { key: 'label' }, t('options.intentLabel')),
-              h('select', {
-                key: 'select',
-                className: 'dsh-mb-select',
-                value: stopChoice.intent,
-                disabled: stopping,
-                onChange: event => updateStopOption(call, { intent: event.target.value }),
-              }, [
-                h('option', { key: 'stop', value: 'stop' }, t('options.intent.stop')),
-                h('option', { key: 'stop-and-retry', value: 'stop-and-retry' }, t('options.intent.stopAndRetry')),
-                h('option', { key: 'do-not-retry', value: 'do-not-retry' }, t('options.intent.doNotRetry')),
-              ]),
-            ]),
-            h('label', { key: 'note', className: 'dsh-mb-option-field' }, [
-              h('span', { key: 'label' }, t('options.noteLabel')),
-              h('input', {
-                key: 'input',
-                type: 'text',
-                className: 'dsh-mb-note-input',
-                value: stopChoice.note,
-                maxLength: 280,
-                disabled: stopping,
-                placeholder: t('options.notePlaceholder'),
-                onChange: event => updateStopOption(call, { note: event.target.value }),
-              }),
-            ]),
-            h('div', { key: 'hint', className: 'dsh-mb-detail-note' }, t('options.applyHint')),
+            h('span', { key: 'intent-label', id: intentLabelId, className: 'dsh-mb-option-label' }, t('options.intentLabel')),
+            h(Menu, {
+              key: 'intent-menu',
+              open: menuOpen,
+              onClose: () => { setIntentMenuKey(current => current === key ? null : current) },
+              onSelect: (id) => {
+                setIntentMenuKey(null)
+                if (INTENT_OPTIONS.some(option => option.value === id)) updateStopOption(call, { intent: id })
+              },
+              selectedId: intent,
+              items: INTENT_OPTIONS.map(option => ({ id: option.value, label: t(option.key) })),
+              portal: true,
+              autoFocus: true,
+              minWidthFromAnchor: true,
+              anchor: intentTrigger,
+            }),
+            h('label', { key: 'note-label', htmlFor: noteId, className: 'dsh-mb-option-label' }, t('options.noteLabel')),
+            h(Input, {
+              key: 'note-input',
+              id: noteId,
+              type: 'text',
+              value: stopChoice.note,
+              maxLength: 280,
+              disabled: stopping,
+              placeholder: t('options.notePlaceholder'),
+              'aria-label': t('options.noteLabel'),
+              'data-manual-brake-note': '',
+              onChange: (event) => updateStopOption(call, { note: event.target.value }),
+            }),
+            h('p', { key: 'hint', className: 'dsh-mb-detail-note' }, t('options.applyHint')),
           ])
 
         const detailNode = !expanded
           ? null
-          : h('div', { key: 'detail', className: 'dsh-mb-detail' }, [
-            h('div', { key: 'label', className: 'dsh-mb-detail-label' }, t('detail.title')),
+          : h('div', { key: 'detail', className: 'dsh-mb-detail', 'data-manual-brake-detail': '' }, [
+            h('p', { key: 'label', className: 'dsh-mb-detail-label' }, t('detail.title')),
             loading
-              ? h('div', { key: 'loading', className: 'dsh-mb-detail-note', role: 'status' }, t('detail.loading'))
+              ? h('p', { key: 'loading', className: 'dsh-mb-detail-note', role: 'status' }, t('detail.loading'))
               : detailError !== null
-                ? h('div', { key: 'error', className: 'dsh-mb-detail-error', role: 'alert' }, detailError)
+                ? h(FailureNotice, { key: 'error', message: detailError, role: 'alert' })
                 : detail !== undefined
                   ? [
-                    h('pre', { key: 'code', className: 'dsh-mb-code', tabIndex: 0 }, detail.code === '' ? '—' : detail.code),
+                    h(CodeBlock, {
+                      key: 'code',
+                      code: detail.code === '' ? '—' : detail.code,
+                      copyLabel: t('code.copy'),
+                      copiedLabel: t('code.copied'),
+                    }),
                     detail.truncated
-                      ? h('div', { key: 'truncated', className: 'dsh-mb-detail-note' }, t('detail.truncated'))
+                      ? h('p', { key: 'truncated', className: 'dsh-mb-detail-note' }, t('detail.truncated'))
                       : null,
                     showLiveOutput
                       ? h('div', { key: 'output', className: 'dsh-mb-output' }, [
-                        h('div', { key: 'label', className: 'dsh-mb-detail-label' }, t('output.title')),
+                        h('p', { key: 'label', className: 'dsh-mb-detail-label' }, t('output.title')),
                         outputNode,
                       ])
                       : null,
                   ]
-                  : h('div', { key: 'empty', className: 'dsh-mb-detail-note' }, t('detail.loading')),
+                  : h('p', { key: 'empty', className: 'dsh-mb-detail-note' }, t('detail.loading')),
           ])
 
-        return h('div', { key, className: 'dsh-mb-entry' }, [
-          h('div', {
-            key: 'row',
-            className: 'dsh-mb-item',
-            'data-manual-brake-call': call.callId,
-            'data-manual-brake-nested': call.nested ? 'true' : undefined,
-          }, [
-            h('span', { key: 'tool', className: 'dsh-mb-tool' }, toolLabel),
-            h('span', {
-              key: 'summary',
-              className: 'dsh-mb-summary',
-              title: call.title === '' ? undefined : call.title,
-            }, call.title),
+        const rowNode = h(DisclosureRow, {
+          key: 'row',
+          className: 'dsh-mb-row',
+          contentClassName: 'dsh-mb-row-content',
+          contentLayoutClassName: 'dsh-mb-row-layout',
+          titleClassName: 'dsh-mb-tool',
+          icon: h(IconTerminalOutlineRegular, { size: 16 }),
+          title: toolLabel,
+          open: expanded,
+          expandable: false,
+          onToggle: () => toggleDetail(call),
+          running: stopping,
+          keepContentWhenOpen: true,
+          collapsedContent: [
+            h('span', { key: 'summary', className: 'dsh-mb-summary', title: call.title === '' ? undefined : call.title }, call.title),
             call.nested
-              ? h('span', { key: 'nested', className: 'dsh-mb-tag' }, t('dock.nested'))
+              ? h(Tag, { key: 'nested', tone: 'neutral', className: 'dsh-mb-row-tag' }, t('dock.nested'))
               : null,
             showCallIds
               ? h('span', { key: 'id', className: 'dsh-mb-id', title: call.callId }, '#' + call.callId)
               : null,
-            h('button', {
+          ],
+          headerAccessory: [
+            h(Button, {
               key: 'view',
-              type: 'button',
-              className: 'dsh-mb-view',
+              className: 'dsh-mb-row-action',
+              variant: 'ghost',
+              size: 'sm',
+              icon: h(IconCodeOutlineRegular, { size: 14 }),
               title: viewLabel,
               'aria-label': viewLabel + ': ' + toolLabel + ' [' + call.callId + ']',
               'aria-expanded': expanded ? 'true' : 'false',
               'data-manual-brake-view': 'code',
               onClick: () => toggleDetail(call),
-            }, [h(CodeIcon, { key: 'icon' }), h('span', { key: 'label' }, viewLabel)]),
-            h('button', {
+            }, viewLabel),
+            h(Button, {
               key: 'options',
-              type: 'button',
-              className: 'dsh-mb-view',
+              className: 'dsh-mb-row-action',
+              variant: 'ghost',
+              size: 'sm',
+              icon: h(IconSlidersTwoOutlineRegular, { size: 14 }),
               title: optionsLabel,
               'aria-label': optionsLabel + ': ' + toolLabel + ' [' + call.callId + ']',
               'aria-expanded': optionsOpen ? 'true' : 'false',
               'data-manual-brake-options': optionsOpen ? 'open' : 'closed',
               onClick: () => toggleOptions(call),
-            }, [h(OptionsIcon, { key: 'icon' }), h('span', { key: 'label' }, optionsLabel)]),
-            h('button', {
+            }, optionsLabel),
+            h(Button, {
               key: 'end',
-              type: 'button',
-              className: 'dsh-mb-stop',
+              className: 'dsh-mb-row-action',
+              variant: 'outline',
+              size: 'sm',
+              icon: h(IconStopFillRegular, { size: 14 }),
               disabled: stopping,
               title: tooltip,
               'aria-label': accessibleName,
               'aria-busy': stopping ? 'true' : undefined,
               'data-manual-brake-state': stopping ? 'stopping' : 'ready',
               onClick: () => stopOne(call),
-            }, [h(StopIcon, { key: 'icon' }), h('span', { key: 'label' }, label)]),
-          ]),
+            }, label),
+          ],
+        })
+
+        return h('div', {
+          key,
+          className: 'dsh-mb-entry',
+          'data-manual-brake-call': call.callId,
+          'data-manual-brake-nested': call.nested ? 'true' : undefined,
+        }, [
+          rowNode,
           stopOptionsNode,
           detailNode,
         ])
       })
 
       const modelNodes = stalledRequests.map(request => {
-        const seconds = Math.max(1, Math.floor(request.idleMs / 1000))
+        const seconds = Math.max(1, Math.floor(idleMsOf(request) / 1000))
         const idleLabel = t('model.idle', { seconds })
         const identity = [request.provider, request.model].filter(part => part !== '').join(' / ')
         const identityLabel = identity === '' ? t('model.label') : identity
@@ -1395,29 +1653,43 @@ window.__ModuleLoader__.load({
         const label = busy ? t('model.retrying') : t('model.action')
         const tooltip = (busy ? t('model.retrying') : t('model.tooltip'))
           + ' · ' + identityLabel + ' · ' + idleLabel
-        return h('div', { key: 'model:' + request.id, className: 'dsh-mb-entry' }, [
-          h('div', {
-            key: 'row',
-            className: 'dsh-mb-item dsh-mb-model-row',
-            'data-manual-brake-model': request.id,
-            'data-manual-brake-idle': String(seconds),
-          }, [
-            h('span', { key: 'label', className: 'dsh-mb-tool' }, t('model.label')),
+        const rowNode = h(DisclosureRow, {
+          key: 'row',
+          className: 'dsh-mb-row',
+          contentClassName: 'dsh-mb-row-content',
+          contentLayoutClassName: 'dsh-mb-row-layout',
+          titleClassName: 'dsh-mb-tool',
+          icon: h(IconWarningOutlineRegular, { size: 16 }),
+          title: t('model.label'),
+          open: false,
+          expandable: false,
+          onToggle: () => {},
+          running: busy,
+          keepContentWhenOpen: true,
+          collapsedContent: [
             h('span', { key: 'model', className: 'dsh-mb-summary', title: identityLabel }, identityLabel),
-            h('span', { key: 'idle', className: 'dsh-mb-tag', title: idleLabel }, idleLabel),
-            h('button', {
-              key: 'retry',
-              type: 'button',
-              className: 'dsh-mb-stop',
-              disabled,
-              title: tooltip,
-              'aria-label': t('model.aria') + ': ' + identityLabel + ' · ' + idleLabel,
-              'aria-busy': busy ? 'true' : undefined,
-              'data-manual-brake-model-state': busy ? 'retrying' : 'ready',
-              onClick: () => retryModel(request),
-            }, [h(StopIcon, { key: 'icon' }), h('span', { key: 'label' }, label)]),
-          ]),
-        ])
+            h('span', { key: 'idle', className: 'dsh-mb-row-tag', title: idleLabel }, h(Tag, { tone: 'warning' }, idleLabel)),
+          ],
+          headerAccessory: h(Button, {
+            key: 'retry',
+            className: 'dsh-mb-row-action',
+            variant: 'outline',
+            size: 'sm',
+            icon: h(IconRefreshOutlineRegular, { size: 14 }),
+            disabled,
+            title: tooltip,
+            'aria-label': t('model.aria') + ': ' + identityLabel + ' · ' + idleLabel,
+            'aria-busy': busy ? 'true' : undefined,
+            'data-manual-brake-model-state': busy ? 'retrying' : 'ready',
+            onClick: () => retryModel(request),
+          }, label),
+        })
+        return h('div', {
+          key: 'model:' + request.id,
+          className: 'dsh-mb-entry',
+          'data-manual-brake-model': request.id,
+          'data-manual-brake-idle': String(seconds),
+        }, rowNode)
       })
 
       const allNodes = itemNodes.concat(modelNodes)
@@ -1425,8 +1697,8 @@ window.__ModuleLoader__.load({
       const dockTitle = modelOnly ? t('model.dockTitle') : t('dock.title')
       const dockLabel = modelOnly ? t('model.dockTitle') : t('dock.label')
 
-      return h(React.Fragment, null,
-        h('style', { key: 'style' }, CSS),
+      return h(React.Fragment, null, [
+        h('style', { key: 'style' }, DOCK_CSS),
         h('div', {
           key: 'dock',
           className: 'dsh-mb-dock',
@@ -1435,20 +1707,7 @@ window.__ModuleLoader__.load({
           'data-manual-brake-dock': '',
         }, [
           h('div', { key: 'head', className: 'dsh-mb-head' }, [
-            h('span', { key: 'icon', className: 'dsh-mb-head-icon', 'aria-hidden': 'true' },
-              h('svg', {
-                width: 16,
-                height: 16,
-                viewBox: '0 0 16 16',
-                fill: 'none',
-                focusable: 'false',
-              }, [
-                h('rect', {
-                  key: 'ring', x: 2, y: 2, width: 12, height: 12, rx: 3.25,
-                  stroke: 'currentColor', strokeWidth: 1.5,
-                }),
-                h('rect', { key: 'core', x: 5, y: 5, width: 6, height: 6, rx: 1.5, fill: 'currentColor' }),
-              ])),
+            h('span', { key: 'icon', className: 'dsh-mb-head-icon', 'aria-hidden': 'true' }, h(IconStopFillRegular, { size: 16 })),
             h('span', { key: 'title', className: 'dsh-mb-title' }, dockTitle),
             calls.length === 0
               ? null
@@ -1460,17 +1719,21 @@ window.__ModuleLoader__.load({
               className: 'dsh-mb-empty',
               role: 'status',
               'data-manual-brake-idle': '',
-            }, t('dock.idle'))
+            }, h('span', { key: 'text' }, t('dock.idle')))
             : h('div', { key: 'items', className: 'dsh-mb-items' }, allNodes),
           feedback === null
             ? null
             : h('div', {
               key: 'feedback',
-              className: 'dsh-mb-feedback' + (feedbackTone === 'ok' ? ' dsh-mb-feedback-ok' : ''),
-              role: feedbackTone === 'ok' ? 'status' : 'alert',
+              className: 'dsh-mb-feedback',
+              role: feedbackTone === 'ok' ? 'status' : undefined,
               'aria-live': feedbackTone === 'ok' ? 'polite' : 'assertive',
-            }, feedback),
-        ]))
+              'data-manual-brake-feedback': feedbackTone,
+            }, feedbackTone === 'ok'
+              ? h(Tag, { key: 'text', tone: 'success' }, feedback)
+              : h(FailureNotice, { key: 'text', message: feedback, role: 'alert' })),
+        ]),
+      ])
     }
 
     /* ---------------------------------------------------------------- apply */
@@ -1492,8 +1755,10 @@ window.__ModuleLoader__.load({
           if (configForms === undefined || configForms === null
             || typeof configForms.get !== 'function'
             || typeof configForms.whileServed !== 'function') return
+          const form = configForms.get(SETTINGS_NS)
+          if (form === undefined || form === null) return
           child.effect(
-            () => settingsStore.attach(configForms.get(SETTINGS_NS)),
+            () => settingsStore.attach(form),
             'manual-brake: config forms',
           )
           child.effect(

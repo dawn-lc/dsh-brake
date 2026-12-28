@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRouteHandlers } from '../src/routes.js'
-import { DETAIL_PATH, MODEL_RETRY_PATH, STATUS_PATH, STOP_PATH } from '../src/protocol.js'
+import { DETAIL_EVENTS_PATH, DETAIL_PATH, EVENTS_PATH, MODEL_RETRY_PATH, STATUS_PATH, STOP_PATH } from '../src/protocol.js'
 
 function fixture(result, options = {}) {
   const calls = []
@@ -46,15 +46,19 @@ function fixture(result, options = {}) {
 
 test('routes expose only the intended paths and methods', () => {
   const { byPath } = fixture()
-  assert.deepEqual([...byPath.keys()], [STATUS_PATH, STOP_PATH, DETAIL_PATH, MODEL_RETRY_PATH])
+  assert.deepEqual([...byPath.keys()], [STATUS_PATH, STOP_PATH, DETAIL_PATH, MODEL_RETRY_PATH, EVENTS_PATH, DETAIL_EVENTS_PATH])
   assert.deepEqual(byPath.get(STATUS_PATH).methods, ['GET'])
   assert.deepEqual(byPath.get(STOP_PATH).methods, ['POST'])
   assert.deepEqual(byPath.get(DETAIL_PATH).methods, ['POST'])
   assert.deepEqual(byPath.get(MODEL_RETRY_PATH).methods, ['POST'])
+  assert.deepEqual(byPath.get(EVENTS_PATH).methods, ['GET'])
+  assert.deepEqual(byPath.get(DETAIL_EVENTS_PATH).methods, ['GET'])
   assert.equal(byPath.get(STATUS_PATH).requestBody, 'buffered')
   assert.equal(byPath.get(STOP_PATH).requestBody, 'buffered')
   assert.equal(byPath.get(DETAIL_PATH).requestBody, 'buffered')
   assert.equal(byPath.get(MODEL_RETRY_PATH).requestBody, 'buffered')
+  assert.equal(byPath.get(EVENTS_PATH).requestBody, 'buffered')
+  assert.equal(byPath.get(DETAIL_EVENTS_PATH).requestBody, 'buffered')
 })
 
 test('status returns the live registry snapshot without caching', async () => {
@@ -78,6 +82,175 @@ test('status includes active main model requests with their idle times', async (
   const response = await byPath.get(STATUS_PATH).fetch(new Request('http://local' + STATUS_PATH))
   assert.equal(response.status, 200)
   assert.deepEqual((await response.json()).requests, requests)
+})
+
+function sseReader(response) {
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let ended = false
+  const frames = []
+  const parse = () => {
+    let index
+    while ((index = buffer.indexOf('\n\n')) !== -1) {
+      const block = buffer.slice(0, index)
+      buffer = buffer.slice(index + 2)
+      let event = 'message'
+      const data = []
+      for (const line of block.split('\n')) {
+        if (line.startsWith('event: ')) event = line.slice(7)
+        else if (line.startsWith('data: ')) data.push(line.slice(6))
+      }
+      if (data.length > 0) frames.push({ event, data: JSON.parse(data.join('\n')) })
+    }
+  }
+  return {
+    async next(timeout = 100) {
+      const deadline = Date.now() + timeout
+      while (frames.length === 0) {
+        if (ended) return null
+        const remaining = deadline - Date.now()
+        if (remaining <= 0) return null
+        const result = await Promise.race([
+          reader.read(),
+          new Promise((resolve) => setTimeout(() => resolve({ timeout: true }), remaining)),
+        ])
+        if (result.timeout === true) return null
+        if (result.done === true) {
+          ended = true
+          break
+        }
+        buffer += decoder.decode(result.value, { stream: true })
+        parse()
+      }
+      return frames.shift() ?? null
+    },
+    async close() {
+      try { await reader.cancel() } catch {}
+    },
+  }
+}
+
+test('row events validate their Session and refuse to run without a bridge', async () => {
+  const { byPath } = fixture()
+  const route = byPath.get(EVENTS_PATH)
+  const missing = await route.fetch(new Request('http://local' + EVENTS_PATH))
+  assert.equal(missing.status, 400)
+  assert.equal((await missing.json()).error, 'invalid_request')
+  const empty = await route.fetch(new Request('http://local' + EVENTS_PATH + '?sessionId='))
+  assert.equal(empty.status, 400)
+  const tooLong = await route.fetch(new Request('http://local' + EVENTS_PATH + '?sessionId=' + 'x'.repeat(513)))
+  assert.equal(tooLong.status, 400)
+  const valid = await route.fetch(new Request('http://local' + EVENTS_PATH + '?sessionId=s'))
+  assert.equal(valid.status, 503)
+  assert.equal((await valid.json()).error, 'unavailable')
+  const post = await route.fetch(new Request('http://local' + EVENTS_PATH + '?sessionId=s', { method: 'POST' }))
+  assert.equal(post.status, 405)
+})
+
+test('row events push the initial snapshot and every later Host snapshot as SSE', async () => {
+  let listener
+  let unsubscribed = 0
+  const liveEvents = {
+    subscribeSession(sessionId, callback) {
+      assert.equal(sessionId, 's')
+      listener = callback
+      return () => { unsubscribed += 1 }
+    },
+    sessionSnapshot(sessionId) {
+      return { ok: true, calls: [{ sessionId, callId: 'c', stopping: false }], requests: [] }
+    },
+  }
+  const { byPath } = fixture(undefined, { liveEvents })
+  const response = await byPath.get(EVENTS_PATH).fetch(new Request('http://local' + EVENTS_PATH + '?sessionId=s'))
+  assert.equal(response.status, 200)
+  assert.match(response.headers.get('content-type'), /^text\/event-stream/)
+  assert.equal(response.headers.get('cache-control'), 'no-store, no-transform')
+  const reader = sseReader(response)
+  const first = await reader.next()
+  assert.equal(first.event, 'state')
+  assert.equal(first.data.calls[0].stopping, false)
+  listener({ ok: true, calls: [{ sessionId: 's', callId: 'c', stopping: true }], requests: [] })
+  const second = await reader.next()
+  assert.equal(second.event, 'state')
+  assert.equal(second.data.calls[0].stopping, true)
+  // Two committed changes announced before the next pull coalesce to the
+  // newest snapshot rather than growing a queue.
+  listener({ ok: true, calls: [{ sessionId: 's', callId: 'c', stopping: true }], requests: [] })
+  listener({ ok: true, calls: [], requests: [] })
+  const third = await reader.next()
+  assert.equal(third.event, 'state')
+  assert.equal(third.data.calls.length, 0)
+  await reader.close()
+  await new Promise(resolve => setTimeout(resolve, 10))
+  assert.equal(unsubscribed, 1)
+})
+
+test('detail events push snapshots, then a terminal gone frame, and reject unknown calls', async () => {
+  let listener
+  let unsubscribed = 0
+  let running = true
+  const liveEvents = {
+    detailSnapshot() {
+      return running ? { ok: true, code: 'echo hi', truncated: false, output: { available: true, text: 'hi', truncated: false } } : { ok: false, error: 'not_running', message: 'gone' }
+    },
+    subscribeDetail(sessionId, callId, callback) {
+      assert.equal(sessionId, 's')
+      assert.equal(callId, 'c')
+      listener = callback
+      return { initial: liveEvents.detailSnapshot(), unsubscribe: () => { unsubscribed += 1 } }
+    },
+  }
+  const { byPath } = fixture(undefined, { liveEvents })
+  const route = byPath.get(DETAIL_EVENTS_PATH)
+  const missing = await route.fetch(new Request('http://local' + DETAIL_EVENTS_PATH + '?sessionId=s'))
+  assert.equal(missing.status, 400)
+  const gone = await route.fetch(new Request('http://local' + DETAIL_EVENTS_PATH + '?sessionId=s&callId=c', { method: 'GET', signal: undefined }))
+  assert.equal(gone.status, 200)
+  const reader = sseReader(gone)
+  const first = await reader.next()
+  assert.equal(first.event, 'detail')
+  assert.equal(first.data.code, 'echo hi')
+  listener({ ok: true, code: 'echo hi (pushed)', truncated: false, output: { available: true, text: 'more', truncated: false } })
+  const second = await reader.next()
+  assert.equal(second.event, 'detail')
+  assert.equal(second.data.output.text, 'more')
+  listener({ ok: false, error: 'not_running', message: 'gone' })
+  const last = await reader.next()
+  assert.equal(last.event, 'gone')
+  assert.equal(last.data.error, 'not_running')
+  assert.equal(await reader.next(50), null)
+  await new Promise(resolve => setTimeout(resolve, 10))
+  assert.equal(unsubscribed, 1)
+
+  // A call that is not running when the stream opens gets a JSON 409.
+  running = false
+  const refused = await route.fetch(new Request('http://local' + DETAIL_EVENTS_PATH + '?sessionId=s&callId=c'))
+  assert.equal(refused.status, 409)
+  assert.equal((await refused.json()).error, 'not_running')
+})
+
+test('detail events deliver an immediate terminal gone frame when the call settles', async () => {
+  let listener
+  const liveEvents = {
+    detailSnapshot: () => ({ ok: true, code: 'x', truncated: false, output: { available: false, text: '', truncated: false } }),
+    subscribeDetail(sessionId, callId, callback) {
+      listener = callback
+      return { initial: liveEvents.detailSnapshot(), unsubscribe() {} }
+    },
+  }
+  const { byPath } = fixture(undefined, { liveEvents })
+  const response = await byPath.get(DETAIL_EVENTS_PATH).fetch(new Request('http://local' + DETAIL_EVENTS_PATH + '?sessionId=s&callId=c'))
+  assert.equal(response.status, 200)
+  const reader = sseReader(response)
+  const first = await reader.next()
+  assert.equal(first.event, 'detail')
+  assert.equal(first.data.code, 'x')
+  listener({ ok: false, error: 'not_running', message: 'gone' })
+  const second = await reader.next()
+  assert.equal(second.event, 'gone')
+  assert.equal(second.data.error, 'not_running')
+  assert.equal(await reader.next(50), null)
 })
 
 test('stop validates its JSON body before reaching the registry', async () => {

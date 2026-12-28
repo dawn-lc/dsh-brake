@@ -394,6 +394,161 @@ controls in the real DSH UI. No CUA/operator automation was used.
   keys `unifiedSettings`); the card is rendered by `plugins.bundle.config`
   inside that tab panel.
 
+## Client primitives v2 checks (2026-12-28)
+
+- **Automated.** `node --check client.js`: passed. `npm test`: **62 passed,
+  0 failed** (`node --test`). `test/client-contract.test.js` covers the v2
+  configuration card (compact grouped rows, native `Switch` for
+  `showCallIds`/`liveOutput`, native `Menu` + token-styled trigger for
+  `modelIdleSeconds`/`liveOutputChars`, Menu `portal`/`autoFocus`/`align`/
+  `minWidthFromAnchor`/`items`/`selectedId`, trigger aria/disabled states,
+  immediate `form.set` writes for switches and menu choices, saving/saved/
+  save-failed footnotes, hidden-live-output disabling the limit menu,
+  loading/read-only/unavailable states, and all eight locale dictionaries).
+  It also covers the dock's native red `IconStopFillRegular` header, plain-text
+  idle row, running-call/model rows, options `Menu` and note `Input` payloads,
+  `CodeBlock` detail loading, live-output hiding, model-retry payload and
+  feedback. The styling guard requires
+  `require('@deepseek-ai/dsh-client-ui-primitives/client')` and the native
+  primitives (`Button`, `CodeBlock`, `DisclosureRow`, `FailureNotice`,
+  `IconChevronDownOutlineRegular`, `IconStopFillRegular`, `Input`, `Menu`,
+  `Switch`, `Tag`), rejects the retired v1 `SettingsForm`/
+  `SettingsFormModel`/`SettingsValueField`/`StateDot` tokens and all
+  hand-drawn control classes/SVG/inline styles, and allows exactly one raw
+  `<button>` (the token-styled `dsh-mb-config-trigger` Menu anchor). Every flat
+  CSS rule must be one of the whitelisted `dsh-mb-*` selectors (currently 40:
+  25 dock + 15 config), plus the single allowed `@media (max-width:520px)`
+  row-gap override; every `var()` must be a `--dsh-*` or `--dsw-*` token, no
+  hardcoded colors/color functions or pseudo-elements are allowed, and the dock
+  card geometry, original padding, red 16px header icon, plain-text idle row,
+  row-action nowrap/flex-none and summary ellipsis rules, two-column config rows,
+  group/title/label/note/footer tokens, 32px/140px trigger tokens and chevron
+  rule are asserted.
+- **Live feedback that drove v2.** User testing of the first primitives
+  migration found the dock had lost its card layout and settings switches were
+  pressed against labels; restoring layout CSS fixed those, but the v1
+  `SettingsForm`/`SettingsValueField` card still rendered full-width inputs
+  with an explicit Save bar, unlike the original compact grouped two-column
+  rows and automatic save, and the gray `StateDot` header/empty state differed
+  from the original red stop icon and plain idle text. v2 removes the
+  SettingsForm model/controller, restores the original compact layout and
+  footnote, uses native `Switch` + `Menu` with a compact token-styled trigger,
+  and restores the native red stop icon header and plain idle text.
+- **Live dock observation (2026-12-28).** A screenshot of the running DSH app
+  with a real active call showed the shared Button labels wrapped in the narrow
+  row (the row grew to about 46px). After adding `.dsh-mb-row
+  .dsh-mb-row-action{flex:none;white-space:nowrap}`, the same live dock
+  (hot-reloaded) rendered `查看代码`, `选项`, `结束` on one line at the compact
+  row height, with the summary single-line ellipsized and the call ID visible.
+  This was observation only; no dock control was clicked.
+- **Not live-verified after v2.** Real React rendering of `Switch` and portal
+  `Menu`, CSS anchor positioning of the portaled dropdown, keyboard/focus
+  behavior and menu alignment, real `form.set` profile persistence and restart
+  round-trip, loading/read-only/failure rendering in the real plugin page,
+  clicking the dock actions, and the final settings-page visual comparison
+  against the original screenshots remain for the Lead's live check.
+
+## Event push replacing polling (2026-12-28)
+
+- **Automated.** `node --check` passed for `client.js`, `index.js`, and the
+  modified `src/` modules. `npm test`: **77 passed, 0 failed**.
+  - `test/live-events.test.js` (new, 4 tests): Session-scoped row pushes on
+    call start/stop request/finish with no cross-Session or duplicate push;
+    model activity coalescing (250 ms leading + trailing) with the trailing
+    snapshot carrying idle measured from the last chunk at send time and zero
+    timers armed during quiet periods; detail snapshots from initial Job read
+    plus coalesced `output` events, terminal `gone`, Job subscription
+    release, late Job registration matching, and no Job subscription when live
+    output is hidden.
+  - `test/client-events.test.js` (new, 5 tests): a real hook/effect React
+    harness with `setInterval` throwing and a fake clock. Verifies one
+    `GET /events?sessionId=…` stream and no `/status` or `/detail` request;
+    split-frame/multibyte SSE reassembly; no timer or request over 60 s idle;
+    reconnect only once after a closed stream with the last confirmed row kept
+    until the fresh snapshot; local threshold at exactly 10 s, per-second
+    silent-label ticks with no network traffic, reset on an activity snapshot;
+    one `/detail-events` stream per expanded panel, pushed output updates,
+    abort on collapse/unmount, no retry after terminal `gone`, and one backoff
+    retry that clears the error when a transient detail stream failure recovers.
+  - `test/routes.test.js` (14 tests): six routes and methods, query
+    validation, SSE headers/coalescing, initial and pushed frames, terminal
+    `gone`, `409 not_running` for an inactive detail, and unchanged
+    status/stop/detail/model-retry contracts.
+  - `test/host.test.js` (15 tests): end-to-end via `apply()`: `/events`
+    streams a real `tools/execute` call through start → stop request →
+    settlement; `/detail-events` streams `bash` code and Job-output events
+    from a fake jobs registry and ends with `gone`.
+  - `test/client-contract.test.js`: asserts the client source contains no
+    `POLL_MS`, `DETAIL_REFRESH_MS`, `setInterval`, `getActiveStatus`,
+    `getCallDetail`, `'/status'` or `'/detail'`; existing v2 UI contract
+    tests still pass.
+- **Live DSH reload.** The running DSH Host had been started before these
+  changes and its base profile configures `hmr.root: []`, so the updated Host
+  modules were not active until the `dsh-brake` bundle was disabled and
+  re-enabled once on the Plugins page. `plugin-operations/operations.jsonl`
+  recorded both operations as `application: "applied"`, `changed: true`; the
+  profile patch still shows `manual-brake` with `liveOutput: show` and no
+  disable override.
+- **Live dock rows after reload (read-only UIA + screenshots).** During a real
+  long `run_code` call in this conversation, the dock changed from the idle
+  text to `运行中的工具调用` / `1 个运行中`, with a `run_code` row, its summary
+  and full `#call_…` id, and the `查看代码` / `选项` / `结束` buttons. On a later
+  observation the same session showed two rows (the outer `run_code` and its
+  nested `wait_agent` subcall) after the first call had settled, demonstrating
+  live additions/removals without a page refresh.
+- **Live View code via `/detail-events`.** On the active `run_code` row, UIA
+  `ExpandCollapse.Expand` on `查看代码` opened the detail card: `调用代码 / 入参`,
+  a Copy button, the three-line code of the in-flight call, and the
+  `运行输出` section with the localized "not available for this tool while it
+  runs" note. No loading, failure, or "no longer running" notice appeared;
+  `Collapse` restored the row-only view.
+- **Not live-verified for this event build.** Live shell `bash`/`pwsh` Job
+  output updates in the panel (covered by hub/host tests with a fake Job
+  registry), live model-stall threshold/tick/reset in the real UI (covered by
+  the fake-clock hook harness and hub tests), clicking End/Options/End & retry
+  against the new streams, and a network-panel count of requests showing no
+  polling. Browser/DSH connection-loss recovery was exercised only in unit
+  tests, not by interrupting the running DSH Host.
+
+## Settings page style unification v3 (2026-12-28)
+
+- **Spec audit.** Audited `ConfigPage` against `SETTINGS-STYLE.md` (shared
+  user-plugin settings-page style v3). Already conforming: container
+  `width:100%;max-width:960px;padding:4px 0;color:var(--dsw-alias-label-primary)`;
+  group titles `16/600/24` with `letter-spacing:.01em`; adjacent groups
+  `margin-top:18px;padding-top:18px;border-top:1px solid var(--dsw-alias-border-l2)`;
+  two-column rows `display:flex;align-items:center;justify-content:space-between;
+  gap:24px;padding:10px 0`; row labels `14/400/22` label-primary; footer
+  `margin-top:14px;font-size:12px;line-height:18px` label-tertiary with error
+  token on failure; native `Switch`; native `Menu` with a 32px-high trigger
+  (0.5px `--dsw-alias-border-l4`, `--dsw-radius-md`, `--dsw-alias-bg-layer-1`,
+  `IconChevronDownOutlineRegular`), the same height as native `Input`; loading/
+  read-only notes at 12/18.
+- **Minimal changes.** (1) Added
+  `.dsh-mb-config-group{display:flex;flex-direction:column;gap:10px}`.
+  (2) Changed `.dsh-mb-config-note` color from `--dsw-alias-label-secondary` to
+  `--dsw-alias-label-tertiary` (still 12/18). (3) Added
+  `@media (max-width:520px){.dsh-mb-config-row{gap:14px}}`, matching the
+  responsive row gap in dsh-retry, dsh-change, and dsh-filterer.
+- **Unchanged.** Native primitives (`Switch`, `Menu`, `DisclosureRow`,
+  `Button`, `CodeBlock`, `Input`, `Tag`, `FailureNotice`), red
+  `IconStopFillRegular` dock header, the right-alignment rule
+  `.dsh-mb-row [data-disclosure-header][data-has-accessory] > [data-disclosure-row]`,
+  immediate-save/disabled/error behavior, `data-manual-brake-*`, aria, all eight
+  locales, and Host protocol.
+- **Guard and tests.** `test/client-contract.test.js` now parses the single
+  allowed responsive at-rule and allows 40 flat whitelisted rules (DOCK 25 +
+  CONFIG 15); it asserts container, group flex/gap:10px, title 16/600/24,
+  separator 18px + border-l2, row flex/gap:24px/padding:10px 0, label 14/400/22
+  label-primary, note/footer 12/18 label-tertiary, error token, and trigger
+  32px/radius/border/background tokens. `node --check client.js`: passed.
+  `npm test`: **77 passed, 0 failed**. No git commit was made.
+- **Not re-screenshotted.** These v3 edits are CSS-only layout/token
+  adjustments; the settings page was not re-captured in the running DSH browser
+  for this pass. Visual confirmation of the grouped spacing and note color, and
+  real `Menu` portal/keyboard/persistence checks, remain for the Lead's live
+  verification.
+
 ## Remaining verification gaps
 
 - A live click on a nested subcall was not performed separately; nested rows,
@@ -403,3 +558,16 @@ controls in the real DSH UI. No CUA/operator automation was used.
   and metadata files were parsed and validated.
 - The 1.2.0, 1.3.0, and 1.4.0 live gaps listed above remain open until the user
   exercises those controls in the running DSH page.
+- The 2026-12-28 primitives v2 work (native Switch/Menu config card with
+  restored compact layout and auto-save, native red IconStopFillRegular dock
+  header and plain-text idle row, nowrap row actions, Menu-based Options, and
+  scoped layout CSS rules (currently 40 flat + 1 responsive gap override)) has
+  automated coverage plus the screenshots above;
+  `查看代码` expansion was live-checked after the event-push reload (see the
+  section above), while live End/Options/model-retry clicks, settings
+  persistence and restart round-trip remain open.
+
+## v2 追加（2026-12-28，用户实机截图反馈）
+
+- 用户用长任务实机截图确认：停靠条空闲态（红色停止图标 + 纯文本）、运行中两行（`run_code` + 子调用 `fl_bash`）及“无响应的模型请求”行（警告图标 + 身份 + 黄色静默 Tag + 结束并重试）均正常渲染；点击「结束」通过 manual-brake 成功中止 `fl_bash` 调用（per-call abort，finalized as user-requested stop）。
+- 用户指出运行中两行的「查看代码 / 选项 / 结束」按钮不对齐：原因是 primitives `DisclosureRow` 在 `headerAccessory` 存在时把标题行设为 `flex: 0 1 auto;`（按内容收缩），摘要长度不同导致 accessory 起点不同。已新增作用域规则 `.dsh-mb-row [data-disclosure-header][data-has-accessory] > [data-disclosure-row]{flex:1 1 auto;min-width:0}`（DOCK_CSS 25 条），使标题行填满 header、各行操作按钮统一靠右，同时保留摘要单行省略。契约守卫与 `npm test`（62/62）通过。

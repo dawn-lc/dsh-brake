@@ -27,8 +27,23 @@ export function isMainModelRequest(options) {
 export function createModelRequests(options = {}) {
   const now = options.now ?? Date.now
   const newId = options.newId ?? randomUUID
+  const onListenerError = typeof options.onListenerError === 'function' ? options.onListenerError : () => {}
+  const changeListeners = new Set()
   /** @type {Map<string, { id: string, sessionId: string, provider: string, model: string, startedAt: number, lastActivityAt: number }>} */
   const active = new Map()
+
+  /** Notify live subscribers about request lifecycle and chunk activity. */
+  function notify(change) {
+    for (const listener of [...changeListeners]) {
+      try { listener(change) } catch (error) { onListenerError(error) }
+    }
+  }
+
+  /** Subscribe to model request changes; the returned function unsubscribes. */
+  function subscribe(listener) {
+    changeListeners.add(listener)
+    return () => { changeListeners.delete(listener) }
+  }
 
   /**
    * Wrap a main model stream for activity tracking; auxiliary streams pass
@@ -50,6 +65,7 @@ export function createModelRequests(options = {}) {
         lastActivityAt: now(),
       }
       active.set(record.id, record)
+      notify({ type: 'started', sessionId: record.sessionId, requestId: record.id })
       let exhausted = false
       try {
         while (true) {
@@ -59,10 +75,12 @@ export function createModelRequests(options = {}) {
             return
           }
           record.lastActivityAt = now()
+          notify({ type: 'activity', sessionId: record.sessionId, requestId: record.id, at: record.lastActivityAt })
           yield step.value
         }
       } finally {
-        active.delete(record.id)
+        const removed = active.delete(record.id)
+        if (removed) notify({ type: 'ended', sessionId: record.sessionId, requestId: record.id })
         if (!exhausted) {
           const close = iterator.return?.bind(iterator)
           if (close !== undefined) await close()
@@ -94,13 +112,16 @@ export function createModelRequests(options = {}) {
     const record = active.get(requestId)
     if (record === undefined || record.sessionId !== sessionId) return undefined
     active.delete(requestId)
+    notify({ type: 'taken', sessionId: record.sessionId, requestId: record.id })
     return { ...record }
   }
 
   /** Release tracking state when the plugin unloads. */
   function clear() {
+    const records = [...active.values()]
     active.clear()
+    for (const record of records) notify({ type: 'cleared', sessionId: record.sessionId, requestId: record.id })
   }
 
-  return { track, snapshot, get, take, clear }
+  return { track, snapshot, get, take, clear, subscribe }
 }

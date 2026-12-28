@@ -12,6 +12,10 @@ export const STATUS_PATH = `${ROUTE_BASE}/status`
 export const STOP_PATH = `${ROUTE_BASE}/stop`
 export const DETAIL_PATH = `${ROUTE_BASE}/detail`
 export const MODEL_RETRY_PATH = `${ROUTE_BASE}/model-retry`
+/** Long-lived Server-Sent Events stream of one Session's active rows. */
+export const EVENTS_PATH = `${ROUTE_BASE}/events`
+/** Long-lived Server-Sent Events stream of one active call's code and live output. */
+export const DETAIL_EVENTS_PATH = `${ROUTE_BASE}/detail-events`
 
 /** Durable structured identity of a tool call finalized as stopped at the user's request. */
 export const STOP_ERROR_NAME = 'ManualBrakeStopError'

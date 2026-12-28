@@ -4,6 +4,76 @@ All notable changes to `dsh-brake` are documented here. The project
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses
 [Semantic Versioning](https://semver.org/).
 
+## [3.0.0] - 2026-12-28
+
+### Changed
+
+- **Native DSH controls with scoped layout CSS.** The Client now builds its
+  interactive controls from DSH's shared UI primitives
+  (`@deepseek-ai/dsh-client-ui-primitives/client`). The running-call dock
+  uses the shared disclosure row, buttons, tags, code block, text input,
+  failure notice, and dropdown menu; the configuration card uses the shared
+  switch and dropdown menu controls. Controls, icons, code blocks, feedback,
+  and colors come from DSH. The plugin keeps only a small scoped layout
+  stylesheet (`dsh-mb-*` selectors using `--dsh-composer-*` / `--dsw-*`
+  variables, with no hardcoded colors) for what primitives do not provide:
+  the dock card's original width, centering, radius, background, padding, and
+  elevation; the options/detail wrapper spacing; and the settings card's
+  original compact grouped two-column rows with a token-styled dropdown
+  trigger. This follows the official dock pages, which pair primitives with
+  their own scoped CSS Module for layout.
+- **Dock header.** The header uses the native red stop icon
+  (`IconStopFillRegular`) in place of the gray state dot, and the idle row is
+  plain text again. Active calls, model rows, stop options, and payloads are
+  unchanged; row state delivery is now event-driven (see below).
+- **Configuration card.** The card returns to its original compact layout:
+  group headings with separators, labels on the left, controls on the right,
+  and the gray footnote "Changes save automatically and apply to the dock
+  immediately." Every change saves immediately through `configForms.set`; the
+  explicit Save bar and numeric staging fields are gone. **Show call IDs in
+  tool rows** and **Show live output for built-in shell calls** are native DSH
+  `Switch` controls. **Treat a main model request as stalled after** and
+  **Live output limit** are native DSH `Menu` dropdowns (portaled, with the
+  primitive's keyboard and focus handling) behind a compact token-styled
+  trigger with the native chevron icon. Hiding live output still disables the
+  limit dropdown. The card still reports loading, read-only, saving, saved,
+  and save-failed states, and still disappears when the Host stops serving
+  the namespace.
+- **Unified settings-page style (v3).** The configuration card follows the
+  shared user-plugin settings layout: each group is a flex column with a 10px
+  gap, adjacent groups keep the 18px separator, loading/read-only notes now use
+  the same 12px/18px label-tertiary token as the footer, and the two-column row
+  gap narrows to 14px at ≤520px. Titles, 14/22 labels, the 32px
+  native-height dropdown trigger, native controls, and immediate saving are
+  unchanged.
+- **Dock options.** The stop-intent choice in **Options** is now a shared
+  dropdown menu instead of a native select; the optional note uses the
+  shared text input. Intent and note values, the 280-character limit, and
+  the `POST /stop` payload are unchanged.
+- **Dock row actions stay on one line.** A scoped layout rule keeps the shared
+  `Button` actions (View code, Options, End, and End & retry) from shrinking or
+  wrapping in narrow rows, and the summary remains single-line ellipsis.
+- **Event-driven rows and live output (no polling).** The dock no longer calls
+  `GET /status` every 250 ms or refreshes `POST /detail` every 700 ms. The Host
+  pushes full per-session row snapshots over the owner-only Server-Sent Events
+  route `GET /events?sessionId=…` when a tool call starts, receives a stop
+  request, settles, or is disposed, and when a tracked main model request
+  starts, produces chunk activity, or ends. Continuous model chunk activity is
+  coalesced to at most one leading and one trailing snapshot per 250 ms
+  window; the trailing snapshot is read from the live registry and carries
+  the exact `idleMs` at send time. Each expanded **View code** panel owns a
+  `GET /detail-events?sessionId=…&callId=…` stream that sends the current
+  code/output immediately and then only coalesced snapshots driven by DSH
+  `jobs.events` output notifications, ending with a terminal `gone` event when
+  the call settles. Model-stall thresholds and silent-second labels are
+  derived locally from the pushed `idleMs` with one-shot timers; idle periods
+  produce no network traffic. Lost streams retry with capped exponential
+  backoff (1 s to 15 s), and a reconnect starts from a fresh Host snapshot;
+  closing a panel or unmounting aborts its stream. `GET /status` and
+  `POST /detail` remain as on-demand snapshot/compatibility routes but are no
+  longer used by the dock. No `setInterval` and no periodic request remains
+  in the Client.
+
 ## [2.0.0] - 2026-12-24
 
 ### Changed

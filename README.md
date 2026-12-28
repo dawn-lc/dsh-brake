@@ -26,11 +26,11 @@ Read this in [Chinese](README.zh.md).
 3. Make sure **Manual brake for tool calls and model requests** is enabled on
    the Plugins page.
 
-Supports DeepSeek Harness `0.3.0-rc.2` and later releases in the `0.3` line,
-plus `0.4.0-alpha.1` and later releases in the `0.4` line. The features were
-verified on `0.3.0-rc.2`, the plugin loaded successfully on `0.3.0-rc.3` and
-`0.3.0-rc.4`, and it was adapted and runtime-checked on `0.4.0-alpha.1`. No
-extra packages need to be installed.
+Requires DeepSeek Harness `0.4.0-rc.1` or a later release in the `0.4` line.
+The dock and configuration card are built from DSH's shared UI primitives
+(`@deepseek-ai/dsh-client-ui-primitives`), which ship with that release. The
+earlier `0.3` line and `0.4.0-alpha.1` are no longer supported. No extra
+packages need to be installed.
 
 ## Use
 
@@ -158,8 +158,8 @@ normal user-cancellation record, not a manual tool stop.
 
 Open **Plugins**, select **Manual brake for tool calls and model requests**, and
 open its **Settings** tab. Use the configuration card at the top of that tab.
-Changes save automatically in your DSH profile and apply to the dock immediately
-without a restart.
+Changes are stored in your DSH profile and apply to the dock immediately without
+a restart.
 
 | Setting | What it controls | Choices | Default |
 | --- | --- | --- | --- |
@@ -168,12 +168,20 @@ without a restart.
 | **Show live output for built-in shell calls** | Whether View code shows running output for the built-in `bash` and `pwsh` tools | Show / Hide | Show |
 | **Live output limit** | How much of the most recent live output is shown | 8,192 / 16,384 / 32,768 / 65,536 characters | 32,768 characters |
 
-**Show call IDs** and **Show live output** use the same pill switches as the
-other locally maintained plugins, including `dsh-change`; their stored
-values remain the schema's `show` / `hide` strings. The timeout and live-output
-limit remain dropdowns. Hiding live output still lets you inspect the call
-code and input; it also disables the live output limit choice until live output
-is shown again. To go back to a default, pick its default value.
+**Show call IDs** and **Show live output** are switches that save as soon as
+you toggle them; their stored values remain the schema's `show` / `hide`
+strings. **Treat a main model request as stalled after** and **Live output
+limit** are compact dropdowns: open one and choose a value from the table.
+Every change saves automatically and applies to the dock immediately, and the
+card reports loading, read-only, saving, saved, and save-failed states. Hiding
+live output still lets you inspect the call code and input; it also disables
+the live output dropdown until live output is shown again. The switches,
+dropdown menus, icons, code blocks, buttons, and notices come from DSH's
+shared UI primitives, so their colors and states follow DSH itself. The
+settings card uses the same compact grouped layout as the other DSH plugins,
+with muted 12px notes and footnotes. Only the dock card and the settings card's
+compact grouped two-column rows and dropdown trigger keep a small scoped layout
+stylesheet built from DSH tokens.
 
 ## Privacy
 
@@ -181,7 +189,7 @@ is shown again. To go back to a default, pick its default value.
   and uses only the local connection to the DSH host.
 - Active call state is held in memory for the current DSH process and is
   cleared when DSH restarts. The plugin writes no credentials or call records
-  to disk. Preferences you save on the **Settings** tab are stored in your DSH
+  to disk. Preferences you change on the **Settings** tab are stored in your DSH
   profile configuration by DSH.
 - The controls are available only to you through the local DSH interface. They
   are not exposed as tools the agent can call.

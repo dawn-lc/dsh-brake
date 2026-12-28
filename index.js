@@ -19,6 +19,7 @@
 import { randomUUID } from 'node:crypto'
 import z from '@deepseek-ai/schemastery'
 import { createManualBrake, fuseSignals, manualStopResult } from './src/brake.js'
+import { createLiveEvents } from './src/live-events.js'
 import { readLiveToolOutput } from './src/live-output.js'
 import { createModelRequests } from './src/model-requests.js'
 import { MODEL_RETRY_TEXT, PLUGIN_NAME } from './src/protocol.js'
@@ -92,6 +93,15 @@ export function apply(ctx, config = {}) {
     },
   })
   const modelRequests = createModelRequests()
+  const liveEvents = createLiveEvents({
+    registry,
+    modelRequests,
+    getJobs: () => typeof ctx.get === 'function' ? ctx.get('jobs') : undefined,
+    isLiveOutputEnabled: () => configChoice(config, 'liveOutput') === 'show',
+    onListenerError: (error) => {
+      ctx.logger?.warn?.('manual-brake: live listener failed (%s)', error instanceof Error ? error.name : typeof error)
+    },
+  })
 
   /**
    * Abort the stalled request's turn and queue a retry turn. The request record
@@ -128,7 +138,7 @@ export function apply(ctx, config = {}) {
     return { ok: true, sessionId, requestId, state: 'retrying' }
   }
 
-  const handlers = createRouteHandlers(registry, { modelRequests, retryModelRequest })
+  const handlers = createRouteHandlers(registry, { modelRequests, retryModelRequest, liveEvents })
 
   ctx.effect(() => {
     const offExecute = ctx.on('tools/execute', async (exec, next) => {
@@ -177,6 +187,8 @@ export function apply(ctx, config = {}) {
       await Promise.allSettled(disposers.map(dispose => Promise.resolve().then(() => dispose())))
     }
   }, 'manual-brake: owner-only routes')
+
+  ctx.effect(() => () => { liveEvents.dispose() }, 'manual-brake: live events')
 
   // We ship a dedicated configuration page (registered by the Client below).
   // Tell the optional DSH Settings service not to generate a second generic

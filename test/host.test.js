@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { CONFIG_CHOICES, CONFIG_DEFAULTS, Config, apply, inject, name } from '../index.js'
-import { DETAIL_PATH, MODEL_RETRY_PATH, STATUS_PATH, STOP_PATH } from '../src/protocol.js'
+import { DETAIL_EVENTS_PATH, DETAIL_PATH, EVENTS_PATH, MODEL_RETRY_PATH, STATUS_PATH, STOP_PATH } from '../src/protocol.js'
 
 function createHost(config = {}, options = {}) {
   const listeners = new Map()
@@ -116,7 +116,7 @@ test('host registration exposes the four routes and declares its dependencies', 
   assert.deepEqual(inject, ['tools', 'connection'])
   const host = createHost()
   try {
-    assert.deepEqual([...host.routes.keys()], [STATUS_PATH, STOP_PATH, DETAIL_PATH, MODEL_RETRY_PATH])
+    assert.deepEqual([...host.routes.keys()], [STATUS_PATH, STOP_PATH, DETAIL_PATH, MODEL_RETRY_PATH, EVENTS_PATH, DETAIL_EVENTS_PATH])
     assert.equal(host.listeners.get('tools/execute').length, 1)
     assert.equal(host.listeners.get('llm/stream').length, 1)
   } finally {
@@ -618,6 +618,144 @@ test('model retry refuses idle or foreign Agents without cancelling anything', a
     assert.equal(idle.status, 409)
     assert.deepEqual(events, [])
     assert.equal((await status(host)).requests.length, 1)
+  } finally {
+    await host.cleanup()
+  }
+})
+
+function sseReader(response) {
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let ended = false
+  const frames = []
+  const parse = () => {
+    let index
+    while ((index = buffer.indexOf('\n\n')) !== -1) {
+      const block = buffer.slice(0, index)
+      buffer = buffer.slice(index + 2)
+      let event = 'message'
+      const data = []
+      for (const line of block.split('\n')) {
+        if (line.startsWith('event: ')) event = line.slice(7)
+        else if (line.startsWith('data: ')) data.push(line.slice(6))
+      }
+      if (data.length > 0) frames.push({ event, data: JSON.parse(data.join('\n')) })
+    }
+  }
+  return {
+    async next(timeout = 300) {
+      const deadline = Date.now() + timeout
+      while (frames.length === 0) {
+        if (ended) return null
+        const remaining = deadline - Date.now()
+        if (remaining <= 0) return null
+        const result = await Promise.race([
+          reader.read(),
+          new Promise((resolve) => setTimeout(() => resolve({ timeout: true }), remaining)),
+        ])
+        if (result.timeout === true) return null
+        if (result.done === true) { ended = true; break }
+        buffer += decoder.decode(result.value, { stream: true })
+        parse()
+      }
+      return frames.shift() ?? null
+    },
+    async close() { try { await reader.cancel() } catch {} },
+  }
+}
+
+test('host row event route pushes a call through start, stop request, and settlement without polling', async () => {
+  const host = createHost()
+  try {
+    const response = await host.routes.get(EVENTS_PATH).fetch(new Request('http://local' + EVENTS_PATH + '?sessionId=session-one'))
+    assert.equal(response.status, 200)
+    assert.match(response.headers.get('content-type'), /^text\/event-stream/)
+    const reader = sseReader(response)
+    const initial = await reader.next()
+    assert.equal(initial.event, 'state')
+    assert.deepEqual(initial.data.calls, [])
+
+    let release
+    const pending = host.listeners.get('tools/execute')[0](execution({
+      callId: 'call-events', arguments: { command: 'echo events' },
+    }), () => new Promise((resolve) => { release = resolve }))
+    const started = await reader.next()
+    assert.equal(started.event, 'state')
+    assert.equal(started.data.calls.length, 1)
+    assert.equal(started.data.calls[0].callId, 'call-events')
+    assert.equal(started.data.calls[0].stopping, false)
+
+    const stopped = await stop(host, 'session-one', 'call-events')
+    assert.equal(stopped.status, 200)
+    const stopping = await reader.next()
+    assert.equal(stopping.data.calls[0].callId, 'call-events')
+    assert.equal(stopping.data.calls[0].stopping, true)
+
+    release({ isError: false, value: {}, content: [] })
+    await pending
+    const finished = await reader.next()
+    assert.deepEqual(finished.data.calls, [])
+    await reader.close()
+  } finally {
+    await host.cleanup()
+  }
+})
+
+test('host detail event route streams live shell output from Job events and ends with gone', async () => {
+  const subscribers = new Set()
+  const jobs = {
+    record: { id: 'job-events', kind: 'bash', label: 'echo live', startedAt: 0, owner: 'session-one', text: 'first' },
+    list(sessionId) { return sessionId === 'session-one' ? [this.record] : [] },
+    readAt(id, from, sessionId) {
+      assert.equal(id, 'job-events')
+      assert.equal(sessionId, 'session-one')
+      return { chunks: [{ text: this.record.text }], lossy: false }
+    },
+    events: {
+      subscribe(filter, listener) {
+        const entry = { filter, listener }
+        subscribers.add(entry)
+        return () => { subscribers.delete(entry) }
+      },
+    },
+    emit(event) {
+      for (const entry of [...subscribers]) entry.listener(event)
+    },
+  }
+  const host = createHost({}, { jobs })
+  try {
+    let release
+    const pending = host.listeners.get('tools/execute')[0](execution({
+      callId: 'call-detail', arguments: { command: 'echo live' },
+    }), () => new Promise((resolve) => { release = resolve }))
+    jobs.record.startedAt = Date.now()
+
+    const response = await host.routes.get(DETAIL_EVENTS_PATH).fetch(new Request('http://local' + DETAIL_EVENTS_PATH + '?sessionId=session-one&callId=call-detail'))
+    assert.equal(response.status, 200)
+    assert.match(response.headers.get('content-type'), /^text\/event-stream/)
+    const reader = sseReader(response)
+    const first = await reader.next()
+    assert.equal(first.event, 'detail')
+    assert.equal(first.data.code, 'echo live')
+    assert.equal(first.data.output.available, true)
+    assert.equal(first.data.output.text, 'first')
+    assert.equal(subscribers.size, 1)
+    assert.deepEqual([...subscribers][0].filter, { owner: 'session-one' })
+
+    jobs.record.text = 'first\nsecond'
+    jobs.emit({ type: 'output', id: 'job-events', owner: 'session-one', total: 13 })
+    const pushed = await reader.next()
+    assert.equal(pushed.event, 'detail')
+    assert.equal(pushed.data.output.text, 'first\nsecond')
+
+    release({ isError: false, value: {}, content: [] })
+    await pending
+    const gone = await reader.next()
+    assert.equal(gone.event, 'gone')
+    assert.equal(gone.data.error, 'not_running')
+    assert.equal(await reader.next(80), null)
+    assert.equal(subscribers.size, 0)
   } finally {
     await host.cleanup()
   }

@@ -1,6 +1,6 @@
 {
   "name": "dsh-brake",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "Adds a dock above the message box to stop one running DeepSeek Harness tool call without cancelling the rest of the turn, or to end a long-silent main model request and ask the agent to retry.",
   "type": "module",
   "main": "./index.js",
@@ -28,7 +28,7 @@
     "manual-stop"
   ],
   "engines": {
-    "dsh": "^0.3.0-rc.2 || ^0.4.0-alpha.1"
+    "dsh": "^0.4.0-rc.1"
   },
   "exports": {
     ".": "./index.js",

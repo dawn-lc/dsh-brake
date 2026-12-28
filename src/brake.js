@@ -180,7 +180,22 @@ export function createManualBrake(options = {}) {
   const liveOutput = typeof options.liveOutput === 'function' ? options.liveOutput : () => undefined
   /** @type {Map<string, BrakeRecord>} */
   const active = new Map()
+  const changeListeners = new Set()
+  const onListenerError = typeof options.onListenerError === 'function' ? options.onListenerError : () => {}
   let order = 0
+
+  /** Tell live subscribers that the active-call set or one row changed. */
+  function notify(change) {
+    for (const listener of [...changeListeners]) {
+      try { listener(change) } catch (error) { onListenerError(error) }
+    }
+  }
+
+  /** Subscribe to row changes; the returned function unsubscribes. */
+  function subscribe(listener) {
+    changeListeners.add(listener)
+    return () => { changeListeners.delete(listener) }
+  }
 
   /** @param {any} exec - pipeline execution with an owning Agent. */
   function identityOf(exec) {
@@ -249,6 +264,7 @@ export function createManualBrake(options = {}) {
       }
     }
     active.set(record.key, record)
+    notify({ type: 'started', sessionId: record.sessionId, callId: record.callId, key: record.key, record })
     return record
   }
 
@@ -306,6 +322,7 @@ export function createManualBrake(options = {}) {
       if (activeRecord.controller !== undefined && !activeRecord.controller.signal.aborted) {
         activeRecord.controller.abort(createStopReason(request))
       }
+      notify({ type: 'stopping', sessionId: activeRecord.sessionId, callId: activeRecord.callId, key: activeRecord.key, record: activeRecord })
       return accepted(activeRecord)
     }
     return {
@@ -353,10 +370,17 @@ export function createManualBrake(options = {}) {
    * @param {BrakeRecord} record - record returned by begin().
    */
   function finish(record) {
-    if (active.get(record.key) === record) active.delete(record.key)
+    const removed = active.get(record.key) === record
+    if (removed) active.delete(record.key)
     if (typeof record.detachUpstream === 'function') record.detachUpstream()
     record.detachUpstream = undefined
     record.state = 'settled'
+    if (removed) notify({ type: 'finished', sessionId: record.sessionId, callId: record.callId, key: record.key, record })
+  }
+
+  /** Return the live record for one call, for event bridging only. */
+  function getRecord({ sessionId, callId }) {
+    return active.get(callKey(sessionId, callId))
   }
 
   /**
@@ -382,11 +406,13 @@ export function createManualBrake(options = {}) {
 
   /** Release maps on plugin unload; in-flight wrappers still restore their own state. */
   function dispose() {
-    for (const record of active.values()) {
+    const records = [...active.values()]
+    active.clear()
+    for (const record of records) {
       if (typeof record.detachUpstream === 'function') record.detachUpstream()
       record.detachUpstream = undefined
+      notify({ type: 'disposed', sessionId: record.sessionId, callId: record.callId, key: record.key, record })
     }
-    active.clear()
   }
 
   return {
@@ -395,6 +421,8 @@ export function createManualBrake(options = {}) {
     detail,
     finish,
     snapshot,
+    subscribe,
+    getRecord,
     dispose,
   }
 }
